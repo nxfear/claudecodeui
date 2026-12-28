@@ -13,9 +13,17 @@ export function useShellAttachments(
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState('');
+  const [receipt, setReceipt] = useState('');
   const [error, setError] = useState('');
 
   useLayoutEffect(() => {
+    if (!receipt) return;
+    const timeout = window.setTimeout(() => setReceipt(''), 4500);
+    return () => window.clearTimeout(timeout);
+  }, [receipt]);
+
+  useLayoutEffect(() => {
+    setReceipt('');
     setProgress('');
     setDragging(false);
     depth.current = 0;
@@ -30,6 +38,7 @@ export function useShellAttachments(
       setError('Дождитесь загрузки и добавьте новые файлы ещё раз.');
       return;
     }
+    setReceipt('');
     const large = files.find(file => file.size > 10 * 1024 * 1024);
     if (large) {
       setError(large.name + ' больше 10 МБ. Загрузите через Files.');
@@ -54,6 +63,10 @@ export function useShellAttachments(
       if (!current()) throw new Error('Сессия изменилась');
       term.paste(' ' + paths.join(' ') + ' ');
       term.focus();
+      setReceipt('Вставлены пути к файлам · ' + paths.length);
+      requestAnimationFrame(() => {
+        if (terminal.current === term && socket.current === ws) term.refresh(0, term.rows - 1);
+      });
     } catch (e) {
       if (pending.current === job) {
         setError((e instanceof Error ? e.message : 'Ошибка загрузки') +
@@ -78,10 +91,21 @@ export function useShellAttachments(
           if (file) files.push(file);
         }
       }
-      if (!files.length) return;
+      // Consume once in capture, before xterm can paste an empty string
+      // or the HTML/text fallback supplied alongside a clipboard image.
       event.preventDefault();
       event.stopPropagation();
-      void attach(files);
+      if (files.length) {
+        void attach(files);
+        return;
+      }
+      const text = data.getData('text/plain');
+      if (text && !Array.from(data.types || []).includes('Files')) {
+        setError('');
+        terminal.current?.paste(text);
+        return;
+      }
+      setError('Браузер не передал файл или текст. Скопируйте снимок через ⌃⇧⌘4 или нажмите скрепку.');
     },
     onDragEnter(event: DragEvent<HTMLDivElement>) {
       if (!event.dataTransfer.types.includes('Files')) return;
@@ -130,9 +154,9 @@ export function useShellAttachments(
     {dragging && <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-card/90">
       Отпустите файлы, чтобы прикрепить
     </div>}
-    {(progress || error) && <div role="status" className="absolute right-3 top-2 z-30 flex max-w-[90%] items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm shadow">
-      {progress || error}
-      {!progress && <button type="button" aria-label="Закрыть" onClick={() => setError('')}><X size={16} /></button>}
+    {(progress || error || receipt) && <div role="status" className="absolute right-3 top-2 z-30 flex max-w-[90%] items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm shadow">
+      {progress || error || receipt}
+      {!progress && <button type="button" aria-label="Закрыть" onClick={() => { setError(''); setReceipt(''); }}><X size={16} /></button>}
     </div>}
   </>;
   return { handlers, control, notice };

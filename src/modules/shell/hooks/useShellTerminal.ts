@@ -324,8 +324,8 @@ export function useShellTerminal({
         (event.ctrlKey || event.metaKey) &&
         event.key?.toLowerCase() === 'v'
       ) {
-        // Leave the native paste event intact. Shell captures files before
-        // xterm handles ordinary text (including bracketed multi-line paste).
+        // Leave the native paste event intact. Shell handles clipboard content before
+        // xterm falls back to native paste (including bracketed multi-line paste).
         return false;
       }
 
