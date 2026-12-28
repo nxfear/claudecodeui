@@ -1,3 +1,4 @@
+import { useShellAttachments } from '@/modules/shell/hooks/useShellAttachments';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -89,6 +90,10 @@ function SessionShell({
     onProcessComplete,
     onOutputRef,
   });
+
+  const attachments = useShellAttachments(
+    Boolean(selectedProject && isConnected && isActive && !minimal && !isRestarting), terminalRef, wsRef,
+  );
 
   // Check xterm.js buffer for CLI prompt patterns (❯ N. label)
   const checkBufferForPrompt = useCallback(() => {
@@ -303,6 +308,7 @@ function SessionShell({
   return (
     <div className="flex h-full w-full flex-col bg-card">
       <ShellHeader
+        attachmentControl={attachments.control}
         isConnected={isConnected}
         isInitialized={isInitialized}
         isRestarting={isRestarting}
@@ -335,7 +341,8 @@ function SessionShell({
         )}
       />
 
-      <div className="relative flex-1 overflow-hidden p-2">
+      <div className="relative flex-1 overflow-hidden p-2" {...attachments.handlers}>
+        {attachments.notice}
         <div
           ref={terminalContainerRef}
           className="h-full w-full focus:outline-none"

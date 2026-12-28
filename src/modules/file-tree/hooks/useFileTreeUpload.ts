@@ -1,3 +1,4 @@
+import { uploadBatches } from '@/shared/uploadBatches';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 
@@ -82,10 +83,6 @@ const fetchFileUploadLimits = async (): Promise<FileUploadLimits | null> => {
 };
 
 const validateFilesForUpload = (files: File[], limits: FileUploadLimits): string | null => {
-  if (files.length > limits.maximumFileCount) {
-    return `You can upload up to ${limits.maximumFileCount} files at once.`;
-  }
-
   const maximumFileSizeBytes = limits.maximumFileSizeMegabytes * BYTES_PER_MEGABYTE;
   const oversizedFile = files.find((file) => file.size > maximumFileSizeBytes);
   if (oversizedFile) {
@@ -379,7 +376,8 @@ export const useFileTreeUpload = ({
         return;
       }
 
-      const validationError = validateFilesForUpload(files, await resolveUploadLimits());
+      const limits = await resolveUploadLimits();
+      const validationError = validateFilesForUpload(files, limits);
       if (validationError) {
         showToast(validationError, 'error');
         setUploadError(validationError, files.length, targetPath, fileName);
@@ -398,24 +396,25 @@ export const useFileTreeUpload = ({
 
       let latestProgress = 0;
 
+      let uploadedCount = 0;
+      const requestedFileCount = files.length;
       try {
-        const response = await uploadFormDataWithProgress(
-          selectedProject.projectId,
-          buildUploadFormData(files, targetPath),
-          (progress) => {
-            latestProgress = progress;
-            setUploadProgress((current) =>
-              current && current.status === 'uploading'
-                ? { ...current, progress }
-                : current,
-            );
-          },
-        );
-
-        const uploadedCount =
-          typeof response.uploadedCount === 'number' ? response.uploadedCount : response.files?.length ?? files.length;
-        const requestedFileCount =
-          typeof response.requestedFileCount === 'number' ? response.requestedFileCount : files.length;
+        await uploadBatches(files, limits.maximumFileCount, async (batch, offset) => {
+          const response = await uploadFormDataWithProgress(
+            selectedProject.projectId,
+            buildUploadFormData(batch, targetPath),
+            (percent) => {
+              latestProgress = Math.floor((offset * 100 + batch.length * percent) / files.length);
+              const progress = latestProgress;
+              setUploadProgress((current) =>
+                current?.status === 'uploading' ? { ...current, progress } : current,
+              );
+            },
+          );
+          const saved = response.uploadedCount ?? response.files?.length ?? batch.length;
+          uploadedCount += saved;
+          if (saved !== batch.length) throw new Error('Incomplete upload');
+        });
 
         setUploadProgress({
           status: 'complete',
@@ -430,7 +429,9 @@ export const useFileTreeUpload = ({
         scheduleProgressClear(COMPLETE_PROGRESS_CLEAR_DELAY_MS);
         onRefresh();
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Upload failed';
+        if (uploadedCount) onRefresh();
+        const message = 'Uploaded ' + uploadedCount + ' of ' + files.length + '. ' +
+          (err instanceof Error ? err.message : 'Upload failed');
         console.error('Upload error:', err);
         showToast(message, 'error');
         setUploadError(message, files.length, targetPath, fileName, latestProgress);

@@ -1,6 +1,7 @@
 import { Palette, RotateCcw, Shield, ShieldOff, X } from 'lucide-react';
 
 type ShellHeaderProps = {
+  attachmentControl?: React.ReactNode;
   isConnected: boolean;
   isInitialized: boolean;
   isRestarting: boolean;
@@ -28,6 +29,7 @@ type ShellHeaderProps = {
 
 /** Rendered by Shell above the terminal to show connection status, the restart/disconnect actions and the theme restart hint. */
 export default function ShellHeader({
+  attachmentControl,
   isConnected,
   isInitialized,
   isRestarting,
@@ -70,6 +72,7 @@ export default function ShellHeader({
         </div>
 
         <div className="flex items-center gap-2">
+          {attachmentControl}
           {showBypassToggle && (
             <button type="button" disabled={isRestarting} onClick={onCycleMode}
               title="Режим разрешений Claude • Shift+Tab. Текущий режим показан в терминале."
