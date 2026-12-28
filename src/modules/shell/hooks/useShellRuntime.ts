@@ -18,6 +18,7 @@ type UseShellRuntimeOptions = {
   autoConnect: boolean;
   isRestarting: boolean;
   onProcessComplete?: ((exitCode: number) => void) | null;
+  onLaunchMode?: (enabled: boolean) => void;
   onOutputRef?: MutableRefObject<(() => void) | null>;
 };
 
@@ -45,6 +46,7 @@ export function useShellRuntime({
   autoConnect,
   isRestarting,
   onProcessComplete,
+  onLaunchMode,
   onOutputRef,
 }: UseShellRuntimeOptions): UseShellRuntimeResult {
   const { isDarkMode } = useTheme();
@@ -115,6 +117,7 @@ export function useShellRuntime({
     initialCommandRef,
     isPlainShellRef,
     bypassPermissionsRef,
+    onLaunchMode,
     isDarkModeRef,
     onProcessCompleteRef,
     isInitialized,

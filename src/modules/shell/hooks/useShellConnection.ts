@@ -27,6 +27,7 @@ type UseShellConnectionOptions = {
   autoConnect: boolean;
   closeSocket: () => void;
   clearTerminalScreen: () => void;
+  onLaunchMode?: (enabled: boolean) => void;
   onOutputRef?: MutableRefObject<(() => void) | null>;
 };
 
@@ -54,6 +55,7 @@ export function useShellConnection({
   autoConnect,
   closeSocket,
   clearTerminalScreen,
+  onLaunchMode,
   onOutputRef,
 }: UseShellConnectionOptions): UseShellConnectionResult {
   const [isConnected, setIsConnected] = useState(false);
@@ -121,12 +123,16 @@ export function useShellConnection({
         return;
       }
 
+      if (message.type === 'launch_mode') {
+        onLaunchMode?.(message.bypass === true);
+        return;
+      }
       if (message.type === 'claude_theme') {
         const { colorScheme } = message;
         setClaudeLaunchColorScheme(colorScheme === 'light' || colorScheme === 'dark' ? colorScheme : null);
       }
     },
-    [handleProcessCompletion, onOutputRef, terminalRef],
+    [handleProcessCompletion, onOutputRef, terminalRef, onLaunchMode],
   );
 
   const connectWebSocket = useCallback(
@@ -178,7 +184,7 @@ export function useShellConnection({
               forceRestart,
               // Launch-time flag: bypass mode can only join the CLI's
               // shift+tab cycle when claude starts with it.
-              bypassPermissions: bypassPermissionsRef.current,
+              bypassPermissions: forceRestart && bypassPermissionsRef.current,
               // Launch-time too: a CLI picks its colours when it starts.
               colorScheme: isDarkModeRef.current ? 'dark' : 'light',
             });

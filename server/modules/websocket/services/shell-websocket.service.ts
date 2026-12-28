@@ -27,6 +27,7 @@ type ShellIncomingMessage = {
 type ShellColorScheme = 'light' | 'dark';
 
 type PtySessionEntry = {
+  bypass: boolean;
   pty: IPty;
   ws: WebSocket | null;
   buffer: string[];
@@ -217,6 +218,11 @@ type ShellLaunch = {
 /**
  * Resolves provider command line for plain shell and agent-backed shell modes.
  */
+function wantsBypass(message: ShellIncomingMessage): boolean {
+  return message.provider === 'claude' && message.forceRestart === true &&
+    message.bypassPermissions === true && !message.initialCommand && !message.isPlainShell;
+}
+
 function buildShellCommand(
   message: ShellIncomingMessage,
   dependencies: ShellWebSocketDependencies,
@@ -271,7 +277,7 @@ function buildShellCommand(
   }
 
   const theme = buildClaudeThemeLaunch(readColorScheme(message.colorScheme), projectPath);
-  const launchFlags = theme.flag;
+  const launchFlags = (wantsBypass(message) ? ' --dangerously-skip-permissions' : '') + theme.flag;
   if (resumeSessionId) {
     const command = os.platform() === 'win32'
       ? `claude --resume "${resumeSessionId}"${launchFlags}; if ($LASTEXITCODE -ne 0) { claude${launchFlags} }`
@@ -664,6 +670,7 @@ export function handleShellConnection(
           }
 
           existingSession.ws = ws;
+          ws.send(JSON.stringify({ type: 'launch_mode', bypass: existingSession.bypass }));
           sendClaudeColorScheme(ws, existingSession.claudeColorScheme);
           return;
         }
@@ -718,6 +725,7 @@ export function handleShellConnection(
         });
 
         ptySessionsMap.set(ptySessionKey, {
+          bypass: wantsBypass(data),
           pty: shellProcess,
           ws,
           buffer: [],
@@ -858,6 +866,9 @@ export function handleShellConnection(
             data: welcomeMsg,
           })
         );
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'launch_mode', bypass: wantsBypass(data) }));
+        }
         sendClaudeColorScheme(ws, claudeColorScheme);
         return;
       }

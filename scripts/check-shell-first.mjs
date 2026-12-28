@@ -8,8 +8,17 @@ for (const [value, expected] of [[undefined,0],['0',0],['30',1800000],['bad',0],
   assert.equal(runInNewContext(timer+' PTY_SESSION_TIMEOUT', {process:{env:{CLOUDCLI_IDLE_MINUTES:value}}}),expected);
 }
 assert.match(ws,/if \(PTY_SESSION_TIMEOUT > 0\) scheduleDetachedPtyCleanup/);
-for (const src of [ws, read('src/modules/provider-auth/ProviderLoginModal.tsx')])
-  assert.doesNotMatch(src,/--dangerously-skip-permissions/);
+assert.doesNotMatch(read('src/modules/provider-auth/ProviderLoginModal.tsx'),/--dangerously-skip-permissions/);
+const body = ws.split('function wantsBypass(message: ShellIncomingMessage): boolean {')[1].split('\n}')[0];
+const allow = message => runInNewContext('(() => {'+body+'})()', {message});
+const request = {provider:'claude', forceRestart:true, bypassPermissions:true};
+assert.equal(allow(request), true);
+for (const change of [{forceRestart:false}, {bypassPermissions:undefined}, {bypassPermissions:'true'},
+  {bypassPermissions:false}, {provider:'codex'}, {isPlainShell:true}, {initialCommand:'claude /login'}]) {
+  assert.equal(allow({...request,...change}),false);
+}
+assert.match(ws, /bypass: existingSession.bypass/);
+assert.match(ws, /wantsBypass\(message\) \? ' --dangerously-skip-permissions'/);
 assert.doesNotMatch(read('server/modules/providers/list/claude/claude-auth.provider.ts'),/credentials\.json|readFile/);
 assert.doesNotMatch(read('src/modules/project-workspace/WorkspaceMain.tsx'),/<ChatInterface/);
 assert.match(read('src/modules/project-workspace/hooks/useProjectsState.ts'),/return 'shell';/);

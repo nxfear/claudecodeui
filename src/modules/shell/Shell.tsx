@@ -5,6 +5,7 @@ import '@xterm/xterm/css/xterm.css';
 import type { Project, ProjectSession } from '@/shared/types';
 import { useShellRuntime } from '@/modules/shell/hooks/useShellRuntime';
 import { sendSocketMessage } from '@/modules/shell/utils/socket';
+import { readSelectedProvider } from '@/shared/selectedProvider';
 import { getSessionTitle } from '@/shared/utils';
 import ShellConnectionOverlay from '@/modules/shell/ShellConnectionOverlay';
 import ShellEmptyState from '@/modules/shell/ShellEmptyState';
@@ -35,7 +36,13 @@ type ShellProps = {
 };
 
 /** Exported through the shell barrel: the standalone-shell module renders it as a full-page terminal and the task-master module embeds it in its setup modal to run TaskMaster's init command. */
-export default function Shell({
+export default function Shell(props: ShellProps) {
+  const identity = JSON.stringify([props.selectedProject?.fullPath || props.selectedProject?.path,
+    props.selectedSession?.id, props.selectedSession?.__provider, props.initialCommand, props.isPlainShell]);
+  return <SessionShell key={identity} {...props} />;
+}
+
+function SessionShell({
   selectedProject = null,
   selectedSession = null,
   initialCommand = null,
@@ -47,7 +54,12 @@ export default function Shell({
 }: ShellProps) {
   const { t } = useTranslation('chat');
   const [isRestarting, setIsRestarting] = useState(false);
-  const bypassPermissions = false;
+  const [bypassPermissions, setBypassPermissions] = useState(false);
+  const [requestBypass, setRequestBypass] = useState(false);
+  const onLaunchMode = useCallback((enabled: boolean) => {
+    setBypassPermissions(enabled);
+    setRequestBypass(false);
+  }, []);
   const [cliPromptOptions, setCliPromptOptions] = useState<CliPromptOption[] | null>(null);
   const promptCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,7 +81,8 @@ export default function Shell({
     selectedSession,
     initialCommand,
     isPlainShell,
-    bypassPermissions,
+    bypassPermissions: requestBypass,
+    onLaunchMode,
     minimal,
     autoConnect,
     isRestarting,
@@ -210,6 +223,16 @@ export default function Shell({
     }, SHELL_RESTART_DELAY_MS);
   }, []);
 
+  const toggleBypass = () => {
+    if (!isConnected || isRestarting || isConnecting) return;
+    const warning = bypassPermissions
+      ? 'Выключить Bypass и перезапустить Claude? Текущая задача прервётся.'
+      : 'Включить Bypass для этого терминала? Claude сможет выполнять команды без подтверждений. Перезапуск прервёт текущую задачу.';
+    if (!window.confirm(warning)) return;
+    setRequestBypass(!bypassPermissions);
+    handleRestartShell();
+  };
+
   const handleDisconnectShell = useCallback(() => {
     restartAfterInitRef.current = false;
     if (restartTimerRef.current) {
@@ -297,9 +320,10 @@ export default function Shell({
         restartLabel={t('shell.actions.restart')}
         restartTitle={t('shell.actions.restartTitle')}
         disableRestart={isRestarting || !isInitialized}
-        showBypassToggle={false}
+        showBypassToggle={isConnected && !isPlainShell && !initialCommand &&
+          (selectedSession?.__provider || readSelectedProvider()) === 'claude'}
         bypassEnabled={bypassPermissions}
-        onToggleBypass={() => {}}
+        onToggleBypass={toggleBypass}
         bypassLabel={t('shell.actions.bypass')}
         bypassTitle={t(
           bypassPermissions ? 'shell.actions.bypassOnTitle' : 'shell.actions.bypassOffTitle',
