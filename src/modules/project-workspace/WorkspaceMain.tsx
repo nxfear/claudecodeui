@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, type Dispatch, type SetStateAction, useState } from 'react';
 
 import { FileTree } from '@/modules/file-tree';
+import Shell from '@/modules/shell/Shell';
+import AntigravityLogin from '@/modules/shell/AntigravityLogin';
+import { AGY_RUN } from '@/modules/shell/utils/agy';
 import { StandaloneShell } from '@/modules/standalone-shell';
 import { GitPanel } from '@/modules/git-panel';
 import { PluginTabContent } from '@/modules/plugins';
@@ -59,6 +62,8 @@ function WorkspaceMain({
   const browserUseEnabled = useBrowserUseEnabled();
 
   useTaskMasterProjectSync(selectedProject);
+  const [agent, setAgent] = useState<'native' | 'agy' | 'login'>('native');
+  const finishLogin = useCallback((ok: boolean) => setAgent(ok ? 'agy' : 'native'), []);
   const activeTab = requestedTab === 'chat' ? 'shell' : requestedTab;
   // The folder an in-chat `path/` reference asked to reveal. Held as an object
   // so that re-clicking the same folder is a new request the tree acts on.
@@ -155,7 +160,22 @@ function WorkspaceMain({
           )}
 
           {activeTab === 'shell' && (
-            <div className="h-full w-full overflow-hidden">
+            <div className="flex h-full w-full flex-col overflow-hidden">
+              <div className="flex items-center gap-2 border-b px-3 py-1 text-xs">
+                <button className="rounded border px-2 py-1" aria-pressed={agent === 'native'}
+                  onClick={() => setAgent('native')}>Shell</button>
+                <button className="rounded border px-2 py-1" aria-pressed={agent === 'agy'}
+                  onClick={() => setAgent('agy')}>Antigravity</button>
+                <button className="rounded border px-2 py-1" disabled={agent === 'login'}
+                  onClick={() => setAgent('login')}>Войти через Google</button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto">
+              {agent === 'login' ? (
+                <AntigravityLogin key={selectedProject.projectId} projectPath={selectedProject.fullPath || selectedProject.path || ''}
+                  done={finishLogin} />
+              ) : agent === 'agy' ? (
+                <Shell selectedProject={selectedProject} initialCommand={AGY_RUN} isPlainShell autoConnect />
+              ) : (
               <StandaloneShell
                 key={newSessionTrigger}
                 project={selectedProject}
@@ -163,6 +183,8 @@ function WorkspaceMain({
                 showHeader={false}
                 isActive={activeTab === 'shell'}
               />
+              )}
+              </div>
             </div>
           )}
 

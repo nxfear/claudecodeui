@@ -31,7 +31,7 @@ const b=draft('p',true);
 assert.notEqual(a,b);
 let timers=0;
 const handle=load('server/modules/websocket/services/shell-websocket.service.ts','handleShellConnection',{
-  fs,os:{...os,homedir:()=>'/nonexistent'},path,Buffer, console,process:{cwd:process.cwd,platform:"linux",env:{PATH:'/bin'}},
+  randomUUID,fs,os:{...os,homedir:()=>'/nonexistent'},path,Buffer, console,process:{cwd:process.cwd,platform:"linux",env:{PATH:'/bin'}},
   parseIncomingJsonObject:JSON.parse,WebSocket:{OPEN:1},setTimeout:()=>++timers,clearTimeout() {}
 });
 const terms=[];
@@ -73,3 +73,30 @@ assert(terms[0].killed && terms[3].cmd.includes('--dangerously-skip-permissions'
 active.close();
 assert(connect(a).frames.some(m=>m.type==='launch_mode' && m.bypass));
 console.log('Local origin, session isolation, disconnect, reattach and Bypass tests passed.');
+const agy=load('src/modules/shell/utils/agy.ts','({AGY_LOGIN,AGY_RUN,googleLoginUrl})',{URL});
+assert.equal(agy.AGY_LOGIN,'agy login --no-browser');
+assert.match(agy.AGY_RUN,/agy login --status/);
+const link='https://accounts.google.com/o/oauth2/v2/auth?state=test&client_id=abc';
+assert.equal(agy.googleLoginUrl('URL: '+link+'\x1b[0m\r\n'),link);
+assert.equal(agy.googleLoginUrl('https://accounts.google.com.other.invalid/login'),'');
+assert.equal(agy.googleLoginUrl('https://other.invalid@accounts.google.com/login'),'');
+const loginOpts={provider:'plain-shell',isPlainShell:true,initialCommand:agy.AGY_LOGIN};
+const first=connect(undefined,'one',loginOpts);
+const t=terms.at(-1);
+assert.equal(t.cmd,agy.AGY_LOGIN);
+t.out(link);
+const second=connect(undefined,'one',loginOpts);
+const other=terms.at(-1);
+assert.notEqual(t,other);
+assert(!JSON.stringify(second.frames).includes(link));
+first.input('test-code\r');
+first.input('again\r');
+assert.deepEqual(t.writes,['test-code\r']);
+assert.deepEqual(other.writes,[]);
+t.out('test-code');
+assert(!JSON.stringify(first.frames).includes('test-code'));
+second.close();
+assert(other.killed && !t.killed);
+t.exit({exitCode:0});
+assert(first.frames.some(m=>m.type==='agy_login_exit' && m.success));
+console.log('Google login, isolation, redaction and cleanup tests passed');

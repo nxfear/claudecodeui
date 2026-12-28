@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -532,6 +533,8 @@ export function handleShellConnection(
 ): void {
   console.log('[INFO] Shell websocket connected');
 
+  let googleLogin = false;
+  let codeSent = false;
   let shellProcess: IPty | null = null;
   let ptySessionKey: string | null = null;
   ws.on('message', async (rawMessage) => {
@@ -555,6 +558,7 @@ export function handleShellConnection(
           (!!initialCommand && !hasSession) ||
           provider === 'plain-shell';
 
+        googleLogin = isPlainShell && initialCommand === 'agy login --no-browser';
         const isLoginCommand =
           !!initialCommand &&
           (initialCommand.includes('setup-token') ||
@@ -573,7 +577,7 @@ export function handleShellConnection(
         }
         const freshId = !isPlainShell && provider === 'claude' && !sessionId ? draft : '';
         ptySessionKey = JSON.stringify([owner, provider, path.resolve(projectPath),
-          resumeId || sessionId || freshId || null, isPlainShell, commandSuffix]);
+          resumeId || sessionId || freshId || null, isPlainShell, commandSuffix, googleLogin ? randomUUID() : null]);
 
         if (isLoginCommand || forceRestart) {
           const oldSession = ptySessionsMap.get(ptySessionKey);
@@ -704,6 +708,13 @@ export function handleShellConnection(
           // is not ended; see scheduleDetachedPtyCleanup.
           session.lastActivityAt = Date.now();
 
+          if (googleLogin) {
+            // Never replay the URL or an echoed authorization code.
+            if (!codeSent && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'output', data: chunk }));
+            }
+            return;
+          }
           if (session.buffer.length < 5000) {
             session.buffer.push(chunk);
           } else {
@@ -731,7 +742,9 @@ export function handleShellConnection(
             return;
           }
 
-          if (session && session.ws && session.ws.readyState === WebSocket.OPEN) {
+          if (googleLogin && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({type: 'agy_login_exit', success: exitCode.exitCode === 0 && !exitCode.signal}));
+          } else if (session && session.ws && session.ws.readyState === WebSocket.OPEN) {
             session.ws.send(
               JSON.stringify({
                 type: 'output',
@@ -781,6 +794,10 @@ export function handleShellConnection(
       if (!ptySessionKey || ptySessionsMap.get(ptySessionKey)?.ws !== ws) return;
       if (data.type === 'input') {
         if (shellProcess) {
+          if (googleLogin) {
+            if (codeSent || !/^[!-~]{1,4096}\r$/.test(readString(data.data))) return;
+            codeSent = true;
+          }
           shellProcess.write(readString(data.data));
         }
         return;
@@ -822,6 +839,11 @@ export function handleShellConnection(
     }
 
     session.ws = null;
+    if (googleLogin) {
+      ptySessionsMap.delete(ptySessionKey);
+      session.pty.kill();
+      return;
+    }
     if (session.timeoutId) {
       clearTimeout(session.timeoutId);
     }
