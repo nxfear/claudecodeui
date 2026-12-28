@@ -45,7 +45,10 @@ type PtySessionEntry = {
 
 const ptySessionsMap = new Map<string, PtySessionEntry>();
 // How long a detached pty may go without output before it is ended.
-const PTY_SESSION_TIMEOUT = 30 * 60 * 1000;
+// No idle expiry by default. Allow bounded opt-in cleanup.
+const minutes = Number(process.env.CLOUDCLI_IDLE_MINUTES);
+const PTY_SESSION_TIMEOUT = Number.isInteger(minutes) && minutes > 0 && minutes <= 35791
+  ? minutes * 60000 : 0;
 const SHELL_URL_PARSE_BUFFER_LIMIT = 32768;
 const TRAILING_URL_PUNCTUATION_REGEX = /[)\]}>.,;:!?]+$/;
 
@@ -267,14 +270,8 @@ function buildShellCommand(
     return otherProgram(initialCommand || 'opencode');
   }
 
-  // Launching with the flag is what unlocks "bypass permissions" in the CLI's
-  // shift+tab permission-mode cycle; it cannot be enabled from inside a
-  // session started without it.
-  const bypassFlag = readBoolean(message.bypassPermissions)
-    ? ' --dangerously-skip-permissions'
-    : '';
   const theme = buildClaudeThemeLaunch(readColorScheme(message.colorScheme), projectPath);
-  const launchFlags = `${bypassFlag}${theme.flag}`;
+  const launchFlags = theme.flag;
   if (resumeSessionId) {
     const command = os.platform() === 'win32'
       ? `claude --resume "${resumeSessionId}"${launchFlags}; if ($LASTEXITCODE -ne 0) { claude${launchFlags} }`
@@ -915,7 +912,7 @@ export function handleShellConnection(
     // The quiet period starts at the detach: output from before it does not
     // shorten the time a client has to come back.
     session.lastActivityAt = Date.now();
-    scheduleDetachedPtyCleanup(ptySessionKey, session, PTY_SESSION_TIMEOUT);
+    if (PTY_SESSION_TIMEOUT > 0) scheduleDetachedPtyCleanup(ptySessionKey, session, PTY_SESSION_TIMEOUT);
   });
 
   ws.on('error', (error) => {

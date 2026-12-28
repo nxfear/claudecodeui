@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, type Dispatch, type SetStateAction, useState } from 'react';
 
-import { ChatInterface } from '@/modules/chat';
 import { FileTree } from '@/modules/file-tree';
 import { StandaloneShell } from '@/modules/standalone-shell';
 import { GitPanel } from '@/modules/git-panel';
@@ -9,12 +8,10 @@ import { BrowserUsePanel, useBrowserUseEnabled } from '@/modules/browser-use';
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
-import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
-import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 
 type WorkspaceMainProps = {
   selectedProject: Project | null;
@@ -47,31 +44,21 @@ type WorkspaceMainProps = {
 function WorkspaceMain({
   selectedProject,
   selectedSession,
-  routeSessionId = null,
-  activeTab,
+  activeTab: requestedTab,
   setActiveTab,
-  ws,
-  sendMessage,
   isMobile,
   onMenuClick,
   isLoading,
-  onNavigateToSession,
-  onNewSession,
-  onSessionEstablished,
   onShowSettings,
-  externalMessageUpdate,
-  newSessionTrigger,
   onProjectSelect,
   onProjectsRefresh,
   onRenameSession,
 }: WorkspaceMainProps) {
-  const preferences = useUiPreferences();
-  const { showRawParameters, showThinking, sendByCtrlEnter } = preferences;
-
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
   const browserUseEnabled = useBrowserUseEnabled();
 
   useTaskMasterProjectSync(selectedProject);
+  const activeTab = requestedTab === 'chat' ? 'shell' : requestedTab;
   // The folder an in-chat `path/` reference asked to reveal. Held as an object
   // so that re-clicking the same folder is a new request the tree acts on.
   const [revealDirectory, setRevealDirectory] = useState<DirectoryRevealRequest | null>(null);
@@ -101,22 +88,15 @@ function WorkspaceMain({
 
   useEffect(() => {
     if (!shouldShowTasksTab && activeTab === 'tasks') {
-      setActiveTab('chat');
+      setActiveTab('shell');
     }
   }, [shouldShowTasksTab, activeTab, setActiveTab]);
 
   useEffect(() => {
     if (!shouldShowBrowserTab && activeTab === 'browser') {
-      setActiveTab('chat');
+      setActiveTab('shell');
     }
   }, [shouldShowBrowserTab, activeTab, setActiveTab]);
-
-  // Stable so React.memo(ChatInterface) can bail out: an inline arrow here made
-  // every WorkspaceMain render re-render the whole chat tree, including during
-  // an editor-divider drag.
-  const showAllTasks = useCallback(() => {
-    setActiveTab('tasks');
-  }, [setActiveTab]);
 
   const openFile = useCallback((filePath: string) => {
     if (handleFileOpen(filePath)) {
@@ -163,30 +143,6 @@ function WorkspaceMain({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className={`flex min-h-0 min-w-[200px] flex-col overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1`}>
-          <div className={`h-full ${activeTab === 'chat' ? 'block' : 'hidden'}`}>
-            <WorkspaceErrorBoundary showDetails>
-              <ChatInterface
-                isActive={activeTab === 'chat'}
-                selectedProject={selectedProject}
-                selectedSession={selectedSession}
-                routeSessionId={routeSessionId}
-                ws={ws}
-                sendMessage={sendMessage}
-                onFileOpen={handleFileOpen}
-                onNavigateToSession={onNavigateToSession}
-                onStartNewSession={onNewSession}
-                onSessionEstablished={onSessionEstablished}
-                onShowSettings={onShowSettings}
-                showRawParameters={showRawParameters}
-                showThinking={showThinking}
-                sendByCtrlEnter={sendByCtrlEnter}
-                externalMessageUpdate={externalMessageUpdate}
-                newSessionTrigger={newSessionTrigger}
-                onShowAllTasks={tasksEnabled ? showAllTasks : null}
-              />
-            </WorkspaceErrorBoundary>
-          </div>
-
           {activeTab === 'files' && (
             <div className="h-full overflow-hidden">
               <FileTree
