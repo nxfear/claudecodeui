@@ -7,7 +7,7 @@ const timer = ws.match(/const minutes = Number[^;]+;[\s\S]*?: 0;/)[0];
 for (const [value, expected] of [[undefined,0],['0',0],['30',1800000],['bad',0],['36000',0]]) {
   assert.equal(runInNewContext(timer+' PTY_SESSION_TIMEOUT', {process:{env:{CLOUDCLI_IDLE_MINUTES:value}}}),expected);
 }
-assert.match(ws,/if \(PTY_SESSION_TIMEOUT > 0\) scheduleDetachedPtyCleanup/);
+assert.match(ws,/if \(idleMs > 0\) scheduleDetachedPtyCleanup/);
 assert.doesNotMatch(read('src/modules/provider-auth/ProviderLoginModal.tsx'),/--dangerously-skip-permissions/);
 const body = ws.split('function wantsBypass(message: ShellIncomingMessage): boolean {')[1].split('\n}')[0];
 const allow = message => runInNewContext('(() => {'+body+'})()', {message});

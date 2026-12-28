@@ -45,6 +45,7 @@ function WorkspaceMain({
   selectedProject,
   selectedSession,
   activeTab: requestedTab,
+  newSessionTrigger,
   setActiveTab,
   isMobile,
   onMenuClick,
@@ -156,6 +157,7 @@ function WorkspaceMain({
           {activeTab === 'shell' && (
             <div className="h-full w-full overflow-hidden">
               <StandaloneShell
+                key={newSessionTrigger}
                 project={selectedProject}
                 session={selectedSession}
                 showHeader={false}

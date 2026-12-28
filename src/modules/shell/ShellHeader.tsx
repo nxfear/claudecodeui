@@ -21,6 +21,7 @@ type ShellHeaderProps = {
   showBypassToggle: boolean;
   bypassEnabled: boolean;
   onToggleBypass: () => void;
+  onCycleMode: () => void;
   bypassLabel: string;
   bypassTitle: string;
 };
@@ -47,6 +48,7 @@ export default function ShellHeader({
   showBypassToggle,
   bypassEnabled,
   onToggleBypass,
+  onCycleMode,
   bypassLabel,
   bypassTitle,
 }: ShellHeaderProps) {
@@ -68,6 +70,13 @@ export default function ShellHeader({
         </div>
 
         <div className="flex items-center gap-2">
+          {showBypassToggle && (
+            <button type="button" disabled={isRestarting} onClick={onCycleMode}
+              title="Режим разрешений Claude • Shift+Tab. Текущий режим показан в терминале."
+              className="h-8 whitespace-nowrap rounded-md border border-input px-2 text-xs hover:bg-accent">
+              <span className="hidden lg:inline">Режим · </span>⇧ Tab
+            </button>
+          )}
           {showBypassToggle && (
             <button
               type="button"

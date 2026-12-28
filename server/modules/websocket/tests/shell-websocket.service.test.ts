@@ -15,10 +15,12 @@ function createFakeSocket() {
   const socket = new EventEmitter() as EventEmitter & {
     readyState: number;
     frames: string[];
+    close: () => void;
     send: (data: string) => void;
   };
   socket.readyState = WebSocket.OPEN;
   socket.frames = [];
+  socket.close = () => { socket.readyState = WebSocket.CLOSED; socket.emit('close'); };
   socket.send = (data: string) => socket.frames.push(data);
   return socket;
 }
@@ -87,7 +89,7 @@ test('a stale socket close cannot detach the socket that replaced it', () => {
   pty.emitExit();
 });
 
-test('shell output detects and normalizes a wrapped authentication URL', () => {
+test('shell leaves authentication URLs in the terminal without triggering browser navigation', () => {
   const pty = createFakePty();
   const socket = createFakeSocket();
   const dependencies = {
@@ -114,11 +116,8 @@ test('shell output detects and normalizes a wrapped authentication URL', () => {
 
   const frames = socket.frames.map((frame) => JSON.parse(frame) as Record<string, unknown>);
   const authenticationFrame = frames.find((frame) => frame.type === 'auth_url');
-  assert.deepEqual(authenticationFrame, {
-    type: 'auth_url',
-    url: 'https://example.com/authorize?code=abc',
-    autoOpen: false,
-  });
+  assert.equal(authenticationFrame, undefined);
+  assert.match(String(frames[0].data), /example.com/);
 
   pty.emitExit();
 });
@@ -143,7 +142,7 @@ test('bypassPermissions launches claude with --dangerously-skip-permissions', ()
       sessionId: `bypass-on-${Date.now()}`,
       hasSession: false,
       provider: 'claude',
-      bypassPermissions: true,
+      forceRestart: true, bypassPermissions: true,
     })
   );
 
@@ -183,7 +182,7 @@ test('bypassPermissions carries through to resumed claude sessions', () => {
       sessionId: `bypass-resume-${Date.now()}`,
       hasSession: true,
       provider: 'claude',
-      bypassPermissions: true,
+      forceRestart: true, bypassPermissions: true,
     })
   );
 
@@ -191,7 +190,7 @@ test('bypassPermissions carries through to resumed claude sessions', () => {
   if (os.platform() !== 'win32') {
     assert.equal(
       spawnedCommands[0],
-      'claude --resume "resumed-session-id" --dangerously-skip-permissions || claude --dangerously-skip-permissions'
+      'claude --resume "resumed-session-id" --dangerously-skip-permissions'
     );
   }
 });
@@ -270,6 +269,7 @@ function launch(
       type: 'init',
       projectPath,
       sessionId: `scheme-${launchCount}-${Date.now()}`,
+      forceRestart: true,
       hasSession: false,
       ...init,
     })
@@ -339,7 +339,7 @@ test('a dark Shell tab launches claude exactly as before, whatever the user them
     const { calls, dependencies } = spawnRecorder('resumed-session-id');
 
     launch(dependencies, { provider: 'claude', colorScheme: 'dark' }, projectPath);
-    launch(dependencies, { provider: 'claude', colorScheme: 'dark', bypassPermissions: true }, projectPath);
+    launch(dependencies, { provider: 'claude', colorScheme: 'dark', forceRestart: true, bypassPermissions: true }, projectPath);
     launch(dependencies, { provider: 'claude', colorScheme: 'dark', hasSession: true }, projectPath);
     launch(dependencies, { provider: 'claude' }, projectPath);
     launch(dependencies, { provider: 'claude', colorScheme: 'sepia' }, projectPath);
@@ -350,7 +350,7 @@ test('a dark Shell tab launches claude exactly as before, whatever the user them
         [
           'claude',
           'claude --dangerously-skip-permissions',
-          'claude --resume "resumed-session-id" || claude',
+          'claude --resume "resumed-session-id"',
           'claude',
           'claude',
         ]
@@ -471,7 +471,7 @@ test('an unreadable or unparsable Claude config counts as unset and never blocks
       assert.equal(calls[0].command, `claude${themeFlag('light')}`);
     }
     const frames = socket.frames.map((frame) => JSON.parse(frame) as { type: string });
-    assert.deepEqual(frames.map((frame) => frame.type), ['output', 'claude_theme']);
+    assert.deepEqual(frames.map((frame) => frame.type), ['output', 'launch_mode', 'claude_theme']);
   });
 });
 
@@ -505,7 +505,7 @@ test('a Claude config that is not a regular file is skipped without being opened
       assert.ok(Date.now() - startedAt < 1000, 'the launch did not wait for the FIFO');
       assert.deepEqual(calls.map((call) => call.command), [`claude${themeFlag('light')}`]);
       const frames = socket.frames.map((frame) => JSON.parse(frame) as { type: string });
-      assert.deepEqual(frames.map((frame) => frame.type), ['output', 'claude_theme']);
+      assert.deepEqual(frames.map((frame) => frame.type), ['output', 'launch_mode', 'claude_theme']);
     } finally {
       writer.kill();
     }
@@ -557,14 +557,14 @@ test('the light theme rides along with bypass and resume launches', () => {
 
     launch(
       dependencies,
-      { hasSession: true, provider: 'claude', bypassPermissions: true, colorScheme: 'light' },
+      { hasSession: true, provider: 'claude', forceRestart: true, bypassPermissions: true, colorScheme: 'light' },
       projectPath
     );
 
     assert.equal(calls.length, 1);
     if (os.platform() !== 'win32') {
       const flags = ` --dangerously-skip-permissions${themeFlag('light')}`;
-      assert.equal(calls[0].command, `claude --resume "resumed-session-id"${flags} || claude${flags}`);
+      assert.equal(calls[0].command, `claude --resume "resumed-session-id"${flags}`);
     }
   });
 });
@@ -622,7 +622,7 @@ test('the settings file path is quoted for bash and for PowerShell', (t) => {
     assert.ok(settingsPath.includes("it's a \u2019quoted\u2019 home"), settingsPath);
     assert.deepEqual(calls.map((call) => [call.shell, ...call.args]), [
       ['bash', '-c', `claude${bashFlag}`],
-      ['bash', '-c', `claude --resume "resumed-session-id"${bashFlag} || claude${bashFlag}`],
+      ['bash', '-c', `claude --resume "resumed-session-id"${bashFlag}`],
       ['powershell.exe', '-Command', `claude${powerShellFlag}`],
       [
         'powershell.exe',
@@ -683,7 +683,7 @@ test('a settings file that cannot be written drops the flag, logs once and still
     // The CLI paints its dark default in either app theme, so no restart hint.
     for (const socket of [firstSocket, secondSocket]) {
       const frames = socket.frames.map((frame) => JSON.parse(frame) as { type: string });
-      assert.deepEqual(frames.map((frame) => frame.type), ['output']);
+      assert.deepEqual(frames.map((frame) => frame.type), ['output', 'launch_mode']);
     }
     assert.equal(warn.mock.callCount(), 1);
     assert.match(String(warn.mock.calls[0].arguments[0]), /Claude theme settings file/);
@@ -797,6 +797,7 @@ function startShellWithMockedClock(t: TestContext) {
 
   const pty = createFakePty();
   const dependencies = {
+    idleTimeoutMs: 30 * MINUTE_MS,
     resolveProviderSessionId: () => null,
     spawnPty: () => pty as never,
   };

@@ -1,3 +1,4 @@
+import { shellDraft } from '@/modules/shell/utils/draft';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { FitAddon } from '@xterm/addon-fit';
@@ -160,6 +161,7 @@ export function useShellConnection({
           connectingRef.current = false;
 
           window.setTimeout(() => {
+            if (socket !== wsRef.current || socket.readyState !== WebSocket.OPEN) return;
             const currentTerminal = terminalRef.current;
             const currentFitAddon = fitAddonRef.current;
             const currentProject = selectedProjectRef.current;
@@ -173,6 +175,8 @@ export function useShellConnection({
 
             sendSocketMessage(socket, {
               type: 'init',
+              draftId: !selectedSessionRef.current && !isPlainShellRef.current && !initialCommandRef.current
+                ? shellDraft(currentProject.fullPath || currentProject.path || '') : undefined,
               projectPath: currentProject.fullPath || currentProject.path || '',
               sessionId: isPlainShellRef.current ? null : selectedSessionRef.current?.id || null,
               hasSession: isPlainShellRef.current ? false : Boolean(selectedSessionRef.current),

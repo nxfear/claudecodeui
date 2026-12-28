@@ -7,7 +7,7 @@ import os from 'os';
 import http from 'http';
 
 import express, { type NextFunction, type Request, type Response } from 'express';
-import cors from 'cors';
+import { localRequest } from './shared/local-request.js';
 
 import { AppError, findApplicationRoot, getModuleDirectory, IS_PLATFORM, terminalTextStyles } from '@/shared/utils.js';
 import {
@@ -125,7 +125,23 @@ createWebSocketServer(server, {
     getPluginPort,
 });
 
-app.use(cors({ exposedHeaders: ['X-Refreshed-Token', 'X-Auth-Error'] }));
+// The standalone UI and its API share the local SSH port.
+app.use((req, res, next) => {
+    if (!localRequest(req.headers)) {
+        res.status(403).end();
+        return;
+    }
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', [
+        "default-src 'self'", "script-src 'self' 'unsafe-inline'",
+        "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
+        "img-src 'self' data: blob:", "worker-src 'self' blob:", "media-src 'self' blob: data:",
+        `connect-src 'self' ws://${req.headers.host} wss://${req.headers.host}`,
+        "frame-ancestors 'none'", "object-src 'none'", "form-action 'self'", "base-uri 'self'",
+    ].join('; '));
+    next();
+});
 
 function createBodyParsers(limit: string) {
     return [
@@ -307,7 +323,7 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
 });
 
 const SERVER_PORT = Number.parseInt(process.env.SERVER_PORT || '3001', 10);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = '127.0.0.1';
 const DISPLAY_HOST = getConnectableHost(HOST);
 const VITE_PORT = process.env.VITE_PORT || 5173;
 const LOCAL_SERVER_MARKER_PATH = path.join(os.homedir(), '.cloudcli', 'local-server.json');

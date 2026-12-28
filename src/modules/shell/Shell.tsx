@@ -324,7 +324,12 @@ function SessionShell({
           (selectedSession?.__provider || readSelectedProvider()) === 'claude'}
         bypassEnabled={bypassPermissions}
         onToggleBypass={toggleBypass}
-        bypassLabel={t('shell.actions.bypass')}
+        onCycleMode={() => {
+          if (!window.confirm('Отправить Shift+Tab в Claude? Вводите команду только на пустой строке. В окне подтверждения это сочетание может одобрить план.')) return;
+          sendInput('\x1b[Z');
+          terminalRef.current?.focus();
+        }}
+        bypassLabel={bypassPermissions ? 'Bypass · запуск' : 'Bypass'}
         bypassTitle={t(
           bypassPermissions ? 'shell.actions.bypassOnTitle' : 'shell.actions.bypassOffTitle',
         )}

@@ -423,7 +423,7 @@ export function createProviderCliService(dependencyOverrides: Partial<ProviderCl
       // The registry is only worth asking when the answer can lead to an update
       // of a CLI that is there.
       const npmPackage = CLI_UPDATERS[provider.id]?.npmPackage;
-      const latestVersion = installed && updateUnavailableReason === null && npmPackage
+      const latestVersion = process.env.CLOUDCLI_CHECK_NPM === '1' && installed && updateUnavailableReason === null && npmPackage
         ? await getLatestVersion(npmPackage)
         : null;
 

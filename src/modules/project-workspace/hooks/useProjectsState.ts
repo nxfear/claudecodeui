@@ -1,3 +1,4 @@
+import { shellDraft } from '@/modules/shell/utils/draft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
@@ -1092,6 +1093,7 @@ export function useProjectsState({
       setSelectedProject(project);
       setSelectedSession(null);
       setActiveTab('shell');
+      shellDraft(project.fullPath || project.path || '', true);
       setNewSessionTrigger((previous) => previous + 1);
       navigate('/');
 

@@ -99,7 +99,10 @@ export function createWebSocketServer(
     const pathname = new URL(url, 'http://localhost').pathname;
 
     if (pathname === '/shell') {
-      handleShellConnection(ws, dependencies.shell);
+      const user = incomingRequest.user;
+      const owner = user?.id ?? user?.userId ?? user?.username;
+      if (owner == null) { ws.close(1008, 'Missing account'); return; }
+      handleShellConnection(ws, dependencies.shell, String(owner));
       return;
     }
 

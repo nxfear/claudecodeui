@@ -1,3 +1,4 @@
+import { localRequest } from '../../../shared/local-request.js';
 import type { VerifyClientCallbackSync } from 'ws';
 
 import type { AuthenticatedWebSocketRequest } from '@/shared/types.js';
@@ -21,12 +22,7 @@ export function verifyWebSocketClient(
 ): boolean {
   const request = info.req as AuthenticatedWebSocketRequest;
   const upgradeUrl = new URL(request.url ?? '/', 'http://localhost');
-  const loggedUrl = new URL(upgradeUrl);
-  if (loggedUrl.searchParams.has('token')) {
-    loggedUrl.searchParams.set('token', 'REDACTED');
-  }
-
-  console.log('WebSocket connection attempt to:', `${loggedUrl.pathname}${loggedUrl.search}`);
+  if (!localRequest(request.headers)) return false;
 
   // Platform mode: use the first DB user and skip token checks.
   if (dependencies.isPlatform) {

@@ -6,7 +6,7 @@ import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
 import { resolveCodexCommandLine } from '@/modules/providers/index.js';
-import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
+import { parseIncomingJsonObject } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
   type?: string;
@@ -15,6 +15,7 @@ type ShellIncomingMessage = {
   rows?: number;
   projectPath?: string;
   sessionId?: string;
+  draftId?: string;
   hasSession?: boolean;
   provider?: string;
   initialCommand?: string;
@@ -50,58 +51,6 @@ const ptySessionsMap = new Map<string, PtySessionEntry>();
 const minutes = Number(process.env.CLOUDCLI_IDLE_MINUTES);
 const PTY_SESSION_TIMEOUT = Number.isInteger(minutes) && minutes > 0 && minutes <= 35791
   ? minutes * 60000 : 0;
-const SHELL_URL_PARSE_BUFFER_LIMIT = 32768;
-const TRAILING_URL_PUNCTUATION_REGEX = /[)\]}>.,;:!?]+$/;
-
-function normalizeDetectedUrl(url: string): string | null {
-  const cleanedUrl = url.trim().replace(TRAILING_URL_PUNCTUATION_REGEX, '');
-  if (!cleanedUrl) {
-    return null;
-  }
-
-  try {
-    const parsedUrl = new URL(cleanedUrl);
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return null;
-    }
-    return parsedUrl.toString();
-  } catch {
-    return null;
-  }
-}
-
-function extractUrlsFromText(value: string): string[] {
-  const directMatches = value.match(/https?:\/\/[^\s<>"'`\\\x1b\x07]+/gi) ?? [];
-
-  // Terminal width can split a URL across lines, so valid URL characters on
-  // immediately following lines are joined before the URL is validated.
-  const wrappedMatches: string[] = [];
-  const urlContinuationPattern = /^[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+$/;
-  const lines = value.split(/\r?\n/);
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-    const line = lines[lineIndex].trim();
-    const startMatch = line.match(/https?:\/\/[^\s<>"'`\\\x1b\x07]+/i);
-    if (!startMatch) {
-      continue;
-    }
-
-    let combinedUrl = startMatch[0];
-    let continuationIndex = lineIndex + 1;
-    while (continuationIndex < lines.length) {
-      const continuation = lines[continuationIndex].trim();
-      if (!continuation || !urlContinuationPattern.test(continuation)) {
-        break;
-      }
-      combinedUrl += continuation;
-      continuationIndex += 1;
-    }
-
-    wrappedMatches.push(combinedUrl);
-  }
-
-  return Array.from(new Set([...directMatches, ...wrappedMatches]));
-}
-
 /**
  * Tells the client which app theme the Claude CLI in its pty was launched for,
  * so the Shell can suggest a restart once the app theme no longer matches it.
@@ -113,22 +62,12 @@ function sendClaudeColorScheme(ws: WebSocket, colorScheme: ShellColorScheme | nu
   }
 }
 
-function shouldAutoOpenUrlFromOutput(value: string): boolean {
-  const normalizedOutput = value.toLowerCase();
-  return (
-    normalizedOutput.includes("browser didn't open") ||
-    normalizedOutput.includes('open this url') ||
-    normalizedOutput.includes('continue in your browser') ||
-    normalizedOutput.includes('press enter to open') ||
-    normalizedOutput.includes('open_url:')
-  );
-}
-
 type ShellWebSocketDependencies = {
   resolveProviderSessionId: (
     sessionId: string,
     provider: string,
   ) => string | null | undefined;
+  idleTimeoutMs?: number;
   spawnPty?: typeof pty.spawn;
   /** Program and arguments that start Codex; tests replace the real resolver. */
   resolveCodexCommandLine?: () => string[] | null;
@@ -281,7 +220,7 @@ function buildShellCommand(
   if (resumeSessionId) {
     const command = os.platform() === 'win32'
       ? `claude --resume "${resumeSessionId}"${launchFlags}; if ($LASTEXITCODE -ne 0) { claude${launchFlags} }`
-      : `claude --resume "${resumeSessionId}"${launchFlags} || claude${launchFlags}`;
+      : `claude --resume "${resumeSessionId}"${launchFlags}`;
     return { command, claudeFollowsAppTheme: theme.followsAppTheme };
   }
   if (initialCommand) {
@@ -553,7 +492,8 @@ function prioritizeUserNpmGlobalBin(env: NodeJS.ProcessEnv): { key: string; valu
 function scheduleDetachedPtyCleanup(
   ptySessionKey: string,
   session: PtySessionEntry,
-  delayMs: number
+  delayMs: number,
+  idleMs = delayMs
 ): void {
   session.timeoutId = setTimeout(() => {
     // A reconnect may win just as this timer becomes runnable. Re-check the
@@ -565,16 +505,16 @@ function scheduleDetachedPtyCleanup(
     // Capped at the full timeout so a clock that jumped backwards cannot keep
     // the pty alive for longer than one extra timeout.
     const remainingMs = Math.min(
-      PTY_SESSION_TIMEOUT - (Date.now() - session.lastActivityAt),
-      PTY_SESSION_TIMEOUT
+      idleMs - (Date.now() - session.lastActivityAt),
+      idleMs
     );
     if (remainingMs > 0) {
-      scheduleDetachedPtyCleanup(ptySessionKey, session, remainingMs);
+      scheduleDetachedPtyCleanup(ptySessionKey, session, remainingMs, idleMs);
       return;
     }
 
     console.log(
-      `[INFO] Ending detached shell session after ${PTY_SESSION_TIMEOUT / 60000} minutes without a client or output: project=${session.projectPath} session=${session.sessionId ?? 'default'}`
+      `[INFO] Ending detached shell session after ${idleMs / 60000} minutes without a client or output: project=${session.projectPath} session=${session.sessionId ?? 'default'}`
     );
     session.pty.kill();
     ptySessionsMap.delete(ptySessionKey);
@@ -587,15 +527,13 @@ function scheduleDetachedPtyCleanup(
  */
 export function handleShellConnection(
   ws: WebSocket,
-  dependencies: ShellWebSocketDependencies
+  dependencies: ShellWebSocketDependencies,
+  owner = 'local'
 ): void {
   console.log('[INFO] Shell websocket connected');
 
   let shellProcess: IPty | null = null;
   let ptySessionKey: string | null = null;
-  let urlDetectionBuffer = '';
-  const announcedAuthUrls = new Set<string>();
-
   ws.on('message', async (rawMessage) => {
     try {
       const data = parseShellMessage(rawMessage);
@@ -604,6 +542,7 @@ export function handleShellConnection(
       }
 
       if (data.type === 'init') {
+        if (ptySessionKey !== null) return;
         const projectPath = readString(data.projectPath, process.cwd());
         const sessionId = readString(data.sessionId) || null;
         const hasSession = readBoolean(data.hasSession);
@@ -616,9 +555,6 @@ export function handleShellConnection(
           (!!initialCommand && !hasSession) ||
           provider === 'plain-shell';
 
-        urlDetectionBuffer = '';
-        announcedAuthUrls.clear();
-
         const isLoginCommand =
           !!initialCommand &&
           (initialCommand.includes('setup-token') ||
@@ -627,9 +563,17 @@ export function handleShellConnection(
 
         const commandSuffix =
           isPlainShell && initialCommand
-            ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
+            ? `_cmd_${Buffer.from(initialCommand).toString('base64')}`
             : '';
-        ptySessionKey = `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
+        const resumeId = resolveResumeSessionId(data, dependencies);
+        const draft = readString(data.draftId);
+        if (draft && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(draft)) {
+          ws.send(JSON.stringify({ type: 'error', message: 'Invalid draft ID' }));
+          return;
+        }
+        const freshId = !isPlainShell && provider === 'claude' && !sessionId ? draft : '';
+        ptySessionKey = JSON.stringify([owner, provider, path.resolve(projectPath),
+          resumeId || sessionId || freshId || null, isPlainShell, commandSuffix]);
 
         if (isLoginCommand || forceRestart) {
           const oldSession = ptySessionsMap.get(ptySessionKey);
@@ -669,7 +613,11 @@ export function handleShellConnection(
             });
           }
 
+          const previous = existingSession.ws;
           existingSession.ws = ws;
+          if (previous && previous !== ws && previous.readyState === WebSocket.OPEN) {
+            previous.close(1000, 'Terminal attached in another window');
+          }
           ws.send(JSON.stringify({ type: 'launch_mode', bypass: existingSession.bypass }));
           sendClaudeColorScheme(ws, existingSession.claudeColorScheme);
           return;
@@ -692,12 +640,18 @@ export function handleShellConnection(
           return;
         }
 
-        const { command: shellCommand, claudeFollowsAppTheme } = buildShellCommand(
+        const { command: baseCommand, claudeFollowsAppTheme } = buildShellCommand(
           data,
           dependencies,
           resolvedProjectPath,
         );
-        const resumeSessionId = resolveResumeSessionId(data, dependencies);
+        let shellCommand = baseCommand;
+        if (freshId) {
+          const config = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+          const history = path.join(config, 'projects', resolvedProjectPath.replace(/[^a-zA-Z0-9]/g, '-'), freshId + '.jsonl');
+          shellCommand += (fs.existsSync(history) ? ' --resume ' : ' --session-id ') + freshId;
+        }
+        const resumeSessionId = resumeId;
         const claudeColorScheme = claudeFollowsAppTheme ? colorScheme : null;
         const shell = os.platform() === 'win32' ? 'powershell.exe' : 'bash';
         const shellArgs =
@@ -742,7 +696,7 @@ export function handleShellConnection(
           }
 
           const session = ptySessionsMap.get(ptySessionKey);
-          if (!session) {
+          if (!session || session.pty !== shellProcess) {
             return;
           }
 
@@ -758,59 +712,10 @@ export function handleShellConnection(
           }
 
           if (session.ws && session.ws.readyState === WebSocket.OPEN) {
-            let outputData = chunk;
-            const cleanChunk = stripAnsiSequences(chunk);
-            urlDetectionBuffer = `${urlDetectionBuffer}${cleanChunk}`.slice(-SHELL_URL_PARSE_BUFFER_LIMIT);
-
-            outputData = outputData.replace(
-              /OPEN_URL:\s*(https?:\/\/[^\s\x1b\x07]+)/g,
-              '[INFO] Opening in browser: $1'
-            );
-
-            const emitAuthUrl = (detectedUrl: string, autoOpen = false) => {
-              const normalizedUrl = normalizeDetectedUrl(detectedUrl);
-              if (!normalizedUrl) {
-                return;
-              }
-
-              const isNewUrl = !announcedAuthUrls.has(normalizedUrl);
-              if (isNewUrl) {
-                announcedAuthUrls.add(normalizedUrl);
-                session.ws?.send(
-                  JSON.stringify({
-                    type: 'auth_url',
-                    url: normalizedUrl,
-                    autoOpen,
-                  })
-                );
-              }
-            };
-
-            const normalizedDetectedUrls = extractUrlsFromText(urlDetectionBuffer)
-              .map((url) => normalizeDetectedUrl(url))
-              .filter((url): url is string => Boolean(url));
-
-            const dedupedDetectedUrls = Array.from(new Set(normalizedDetectedUrls)).filter(
-              (url, _, urls) =>
-                !urls.some((otherUrl) => otherUrl !== url && otherUrl.startsWith(url))
-            );
-
-            dedupedDetectedUrls.forEach((url) => emitAuthUrl(url, false));
-
-            if (
-              shouldAutoOpenUrlFromOutput(cleanChunk) &&
-              dedupedDetectedUrls.length > 0
-            ) {
-              const bestUrl = dedupedDetectedUrls.reduce((longest, current) =>
-                current.length > longest.length ? current : longest
-              );
-              emitAuthUrl(bestUrl, true);
-            }
-
             session.ws.send(
               JSON.stringify({
                 type: 'output',
-                data: outputData,
+                data: chunk,
               })
             );
           }
@@ -873,6 +778,7 @@ export function handleShellConnection(
         return;
       }
 
+      if (!ptySessionKey || ptySessionsMap.get(ptySessionKey)?.ws !== ws) return;
       if (data.type === 'input') {
         if (shellProcess) {
           shellProcess.write(readString(data.data));
@@ -923,7 +829,8 @@ export function handleShellConnection(
     // The quiet period starts at the detach: output from before it does not
     // shorten the time a client has to come back.
     session.lastActivityAt = Date.now();
-    if (PTY_SESSION_TIMEOUT > 0) scheduleDetachedPtyCleanup(ptySessionKey, session, PTY_SESSION_TIMEOUT);
+    const idleMs = dependencies.idleTimeoutMs ?? PTY_SESSION_TIMEOUT;
+    if (idleMs > 0) scheduleDetachedPtyCleanup(ptySessionKey, session, idleMs);
   });
 
   ws.on('error', (error) => {

@@ -4,6 +4,7 @@ import { getStoredAuthToken } from '@/shared/authToken';
 type ShellInitMessage = {
   type: 'init';
   projectPath: string;
+  draftId?: string;
   sessionId: string | null;
   hasSession: boolean;
   provider: string;
