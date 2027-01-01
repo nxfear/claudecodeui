@@ -572,9 +572,10 @@ The parts worth knowing:
 - **PTYs outlive their socket too.** `ptySessionsMap` (`:34`) holds them, and a disconnect
   starts a 30 minute `PTY_SESSION_TIMEOUT` (`:35`) before the process is killed
   (`:587-617`). A reconnect within that window reattaches.
-- **Output is buffered per session, capped at 5000 chunks** (`:432-447`), and replayed to a
-  returning client (`:361-377`) so a reconnect shows recent terminal output instead of a
-  blank screen.
+- **The server keeps each session's screen**, and 2000 lines above it, in a terminal of its own
+  (`shell-screen.service.ts`), and draws it for a returning client in one frame. A log of output
+  chunks would not do: agents only send the characters that change, so once the chunk that drew
+  the screen is dropped, what is left draws fragments.
 - **A stale close cannot detach a live PTY** (`:599-601`) — mobile networks deliver an old
   socket's `close` after its replacement has already attached. Covered by *a stale socket
   close cannot detach the socket that replaced it*.

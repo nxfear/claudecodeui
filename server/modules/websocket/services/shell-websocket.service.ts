@@ -7,6 +7,7 @@ import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
 import { resolveAntigravityExecutable, resolveCodexCommandLine } from '@/modules/providers/index.js';
+import { createShellScreen, type ShellScreen } from '@/modules/websocket/services/shell-screen.service.js';
 import { parseIncomingJsonObject } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
@@ -32,7 +33,10 @@ type PtySessionEntry = {
   bypass: boolean;
   pty: IPty;
   ws: WebSocket | null;
-  buffer: string[];
+  screen: ShellScreen;
+  // Output printed while a returning client waits for its copy of the screen,
+  // to be sent right after it; null when no client is waiting.
+  heldOutput: string[] | null;
   timeoutId: NodeJS.Timeout | null;
   // When the pty last showed signs of life (ms since the epoch): its latest
   // output, or the moment its client detached if that came later. A detached
@@ -494,6 +498,35 @@ function prioritizeUserNpmGlobalBin(env: NodeJS.ProcessEnv): { key: string; valu
   return { key: pathKey, value };
 }
 
+/** Sends terminal output to the attached client, after the screen it may still be waiting for. */
+function sendShellOutput(session: PtySessionEntry, data: string): void {
+  if (session.heldOutput) {
+    session.heldOutput.push(data);
+  } else if (session.ws?.readyState === WebSocket.OPEN) {
+    session.ws.send(JSON.stringify({ type: 'output', data }));
+  }
+}
+
+/**
+ * Gives a returning client the screen as it is now, then whatever is printed
+ * from here on. One frame for all of it: the terminal parses a single write
+ * without drawing in between, so the history does not visibly scroll by.
+ */
+function sendShellScreen(session: PtySessionEntry, ws: WebSocket, rows: number): void {
+  const heldOutput: string[] = [];
+  session.heldOutput = heldOutput;
+  session.screen.snapshot((screen) => {
+    // Another client, or a later attach, has taken over and gets its own copy.
+    if (session.heldOutput !== heldOutput) return;
+    session.heldOutput = null;
+    // The notice is scrolled off, so the program's rows are where it drew them.
+    const notice = `\x1b[36m[Reconnected to existing session]\x1b[0m${'\r\n'.repeat(rows)}\x1b[H`;
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'output', data: notice + screen + heldOutput.join('') }));
+    }
+  });
+}
+
 /**
  * Arms the timer that ends a detached pty once it has been quiet for
  * PTY_SESSION_TIMEOUT. Output does not touch the timer: it only moves
@@ -610,18 +643,15 @@ export function handleShellConnection(
             existingSession.timeoutId = null;
           }
 
-          // One frame for the whole history: the terminal parses a single write
-          // without drawing in between. Sent chunk by chunk, the history would
-          // visibly scroll by from its beginning.
-          ws.send(
-            JSON.stringify({
-              type: 'output',
-              data: `\x1b[36m[Reconnected to existing session]\x1b[0m\r\n${existingSession.buffer.join('')}`,
-            })
-          );
-
           const previous = existingSession.ws;
           existingSession.ws = ws;
+          // The window may have another size than the one that left. Sizing the
+          // pty first also lets the program redraw itself for it.
+          const cols = readNumber(data.cols, 80);
+          const rows = readNumber(data.rows, 24);
+          existingSession.pty.resize(cols, rows);
+          existingSession.screen.resize(cols, rows);
+          sendShellScreen(existingSession, ws, rows);
           if (previous && previous !== ws && previous.readyState === WebSocket.OPEN) {
             previous.close(1000, 'Terminal attached in another window');
           }
@@ -689,7 +719,8 @@ export function handleShellConnection(
           bypass: wantsBypass(data),
           pty: shellProcess,
           ws,
-          buffer: [],
+          screen: createShellScreen(termCols, termRows),
+          heldOutput: null,
           timeoutId: null,
           lastActivityAt: Date.now(),
           projectPath,
@@ -718,21 +749,8 @@ export function handleShellConnection(
             }
             return;
           }
-          if (session.buffer.length < 5000) {
-            session.buffer.push(chunk);
-          } else {
-            session.buffer.shift();
-            session.buffer.push(chunk);
-          }
-
-          if (session.ws && session.ws.readyState === WebSocket.OPEN) {
-            session.ws.send(
-              JSON.stringify({
-                type: 'output',
-                data: chunk,
-              })
-            );
-          }
+          session.screen.write(chunk);
+          sendShellOutput(session, chunk);
         });
 
         shellProcess.onExit((exitCode) => {
@@ -747,15 +765,10 @@ export function handleShellConnection(
 
           if (googleLogin && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({type: 'agy_login_exit', success: exitCode.exitCode === 0 && !exitCode.signal}));
-          } else if (session && session.ws && session.ws.readyState === WebSocket.OPEN) {
-            session.ws.send(
-              JSON.stringify({
-                type: 'output',
-                data: `\r\n\x1b[33mProcess exited with code ${exitCode.exitCode}${
-                  exitCode.signal != null ? ` (${exitCode.signal})` : ''
-                }\x1b[0m\r\n`,
-              })
-            );
+          } else if (session) {
+            sendShellOutput(session, `\r\n\x1b[33mProcess exited with code ${exitCode.exitCode}${
+              exitCode.signal != null ? ` (${exitCode.signal})` : ''
+            }\x1b[0m\r\n`);
           }
 
           if (session?.timeoutId) {
@@ -810,7 +823,10 @@ export function handleShellConnection(
 
       if (data.type === 'resize') {
         if (shellProcess) {
-          shellProcess.resize(readNumber(data.cols, 80), readNumber(data.rows, 24));
+          const cols = readNumber(data.cols, 80);
+          const rows = readNumber(data.rows, 24);
+          shellProcess.resize(cols, rows);
+          ptySessionsMap.get(ptySessionKey)?.screen.resize(cols, rows);
         }
       }
     } catch (error) {
@@ -844,6 +860,7 @@ export function handleShellConnection(
     }
 
     session.ws = null;
+    session.heldOutput = null;
     if (googleLogin) {
       ptySessionsMap.delete(ptySessionKey);
       session.pty.kill();

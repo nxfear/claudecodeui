@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 
+import headless from '@xterm/headless';
 import { WebSocket } from 'ws';
 
 import { handleShellConnection } from '@/modules/websocket/services/shell-websocket.service.js';
@@ -837,6 +838,8 @@ function startShellWithMockedClock(t: TestContext) {
     const socket = createFakeSocket();
     handleShellConnection(socket as never, dependencies);
     socket.emit('message', initMessage);
+    // The server's own terminal reads output on a timer, which the mock holds.
+    t.mock.timers.tick(0);
     return socket;
   };
 
@@ -952,5 +955,91 @@ test('reattaching replays the whole history in one frame, so the browser cannot 
     .map((frame) => JSON.parse(frame) as { type: string; data?: string })
     .filter((frame) => frame.type === 'output');
   assert.equal(output.length, 1);
-  assert.match(output[0].data ?? '', /Reconnected to existing session.*\r\nfirst line\r\nsecond line\r\nlast line\r\n$/);
+  // The notice is scrolled off the screen, which then starts at its first row.
+  // Cursor moves may follow: they put it where the program left it.
+  assert.match(output[0].data ?? '', /Reconnected to existing session.*(?:\r\n)+\x1b\[Hfirst line\r\nsecond line\r\nlast line(?:\x1b\[\d+[A-D])*$/);
+});
+
+/** What a browser's terminal shows after the output frames a socket received. */
+async function screenOf(frames: string[], cols = 80, rows = 24): Promise<string[]> {
+  const terminal = new headless.Terminal({ cols, rows, allowProposedApi: true, convertEol: true });
+  for (const frame of frames) {
+    const message = JSON.parse(frame) as { type: string; data?: string };
+    if (message.type === 'output') {
+      await new Promise<void>((resolve) => terminal.write(message.data ?? '', resolve));
+    }
+  }
+  const { active } = terminal.buffer;
+  return Array.from({ length: rows }, (_, row) => active.getLine(active.baseY + row)?.translateToString(true) ?? '');
+}
+
+/** An agent's terminal on a fake pty that records its sizes, with the real clock. */
+function startAgentTerminal(t: TestContext) {
+  t.mock.method(console, 'log', () => undefined);
+  const sizes: number[][] = [];
+  const pty = { ...createFakePty(), resize: (cols: number, rows: number) => { sizes.push([cols, rows]); } };
+  const dependencies = { resolveProviderSessionId: () => null, spawnPty: () => pty as never };
+  const sessionId = `screen-${randomUUID()}`;
+  t.after(() => pty.emitExit());
+  return {
+    pty,
+    sizes,
+    attach(cols = 80, rows = 24) {
+      const socket = createFakeSocket();
+      handleShellConnection(socket as never, dependencies);
+      socket.emit('message', JSON.stringify({
+        type: 'init', projectPath: process.cwd(), sessionId, hasSession: false, provider: 'claude', cols, rows,
+      }));
+      return socket;
+    },
+  };
+}
+
+/** Waits until a socket has been sent `text`, or fails. */
+async function untilSent(socket: ReturnType<typeof createFakeSocket>, text: string) {
+  for (let turn = 0; !socket.frames.some((frame) => frame.includes(text)); turn += 1) {
+    assert.ok(turn < 1000, `never sent: ${text}`);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+test('reattaching shows the whole screen of a program that has long only been updating parts of it', async (t) => {
+  const shell = startAgentTerminal(t);
+  shell.attach();
+  // Claude Code draws its screen once, then only sends the characters that change.
+  shell.pty.emitData('\x1b[2J\x1b[HThe reply so far\x1b[10;1HFrolicking... (00s)\x1b[24;1Hesc to interrupt');
+  for (let second = 1; second <= 6000; second += 1) {
+    shell.pty.emitData(`\x1b[10;16H${String(second % 60).padStart(2, '0')}`);
+  }
+
+  const returning = shell.attach();
+  // Printed while the screen is still being prepared: it belongs after it, once.
+  shell.pty.emitData('\x1b[12;1Hprinted on return');
+  await untilSent(returning, 'printed on return');
+
+  const screen = await screenOf(returning.frames);
+  assert.equal(screen[0], 'The reply so far');
+  assert.equal(screen[9], 'Frolicking... (00s)');
+  assert.equal(screen[11], 'printed on return');
+  assert.equal(screen[23], 'esc to interrupt');
+});
+
+test('reattaching restores the mouse encoding and the hidden cursor', async (t) => {
+  const shell = startAgentTerminal(t);
+  shell.attach();
+  shell.pty.emitData('\x1b[?1002h\x1b[?1006h\x1b[?25lready');
+
+  const returning = shell.attach();
+  await untilSent(returning, 'ready');
+  const sent = returning.frames.join('').replaceAll('\\u001b', '\x1b');
+  for (const mode of ['\x1b[?1002h', '\x1b[?1006h', '\x1b[?25l']) {
+    assert.ok(sent.includes(mode), JSON.stringify(mode));
+  }
+});
+
+test('reattaching from a window of another size resizes the program to it', (t) => {
+  const shell = startAgentTerminal(t);
+  shell.attach(80, 24);
+  shell.attach(120, 40);
+  assert.deepEqual(shell.sizes, [[120, 40]]);
 });

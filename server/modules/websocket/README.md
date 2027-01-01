@@ -36,7 +36,7 @@ Benefits:
 | `services/chat-websocket.service.ts` | Handles the `/ws` chat protocol (`chat.send` / `chat.steer` / `chat.abort` / `chat.stop-task` / `chat.subscribe` / `chat.permission-response`) |
 | `services/chat-run-registry.service.ts` | Tracks live provider runs per app session id: seq numbering, event replay buffer, provider-id mapping, completion state |
 | `services/chat-session-writer.service.ts` | Gateway writer handed to provider runtimes: remaps provider session ids to app ids, swallows `session_created`, assigns `seq` |
-| `services/shell-websocket.service.ts` | Handles `/shell` PTY lifecycle, reconnect buffering, auth URL detection |
+| `services/shell-websocket.service.ts` | Handles `/shell` PTY lifecycle, reconnecting to a running terminal, auth URL detection |
 | `services/plugin-websocket-proxy.service.ts` | Bridges client socket to plugin socket |
 | `services/websocket-writer.service.ts` | Adapts raw WebSocket to writer interface (`send`, `setSessionId`, `getSessionId`) for non-chat writer consumers |
 | `services/websocket-state.service.ts` | Holds shared chat client set and open-state constant |
@@ -192,7 +192,9 @@ Path must exist and be a directory; `sessionId` must match safe pattern.
 4. Command build:
 Provider-specific command construction with resume semantics.
 5. PTY output buffering:
-Stores up to 5000 chunks for replay on reconnect.
+Keeps the terminal's screen and 2000 lines above it (`services/shell-screen.service.ts`), and sends
+that to a client that reconnects. Output chunks are not stored: a cut-off log of partial redraws
+cannot rebuild the screen.
 6. URL detection:
 Strips ANSI, accumulates text buffer, extracts URLs, emits `auth_url` once per normalized URL, supports `autoOpen`.
 7. Close behavior:

@@ -35,6 +35,9 @@ test('coming back to a long terminal session shows its end at once, without scro
   await openView(page, 'Shell');
   await expect(terminal).toContainText(lastLine);
 
-  const seen = await page.evaluate(() => (window as unknown as { historySeen: string[] }).historySeen);
+  const readSeen = () => page.evaluate(() => (window as unknown as { historySeen: string[] }).historySeen);
+  // The text can be on the page a frame before it is noted.
+  await expect.poll(async () => (await readSeen()).length).toBeGreaterThan(0);
+  const seen = await readSeen();
   expect(seen).toHaveLength(1);
 });
