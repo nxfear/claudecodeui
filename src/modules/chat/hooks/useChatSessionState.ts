@@ -358,6 +358,9 @@ export function useChatSessionState({
   // indicator but is not a response in flight: the composer can send.
   const sessionActivity = (activeSessionId && processingSessions?.get(activeSessionId)) || null;
   const isProcessing = sessionActivity !== null && !sessionActivity.background;
+  // A turn in a terminal is not streamed here: its messages only reach the chat
+  // by reloading the transcript, which must go on while it runs.
+  const isStreamingHere = isProcessing && !sessionActivity.external;
   const canAbortSession = isProcessing && sessionActivity.canInterrupt;
 
   // Ref mirror so effects can read the latest map without re-running on
@@ -902,7 +905,7 @@ export function useChatSessionState({
     const reloadExternalMessages = async () => {
       try {
         // Skip store refresh during active streaming
-        if (!isProcessing) {
+        if (!isStreamingHere) {
           const shouldStickToBottom = isActiveRef.current && isNearBottom();
           await requestLatestMessages(selectedSession.id);
 
@@ -926,7 +929,7 @@ export function useChatSessionState({
     scrollToBottom,
     selectedProject,
     selectedSession,
-    isProcessing,
+    isStreamingHere,
   ]);
 
   // Search navigation target

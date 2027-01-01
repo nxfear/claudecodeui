@@ -38,6 +38,12 @@ export const conversations = {
     prompt: 'List everything that happened in this project',
     reply: Array.from({ length: 8000 }, (_, index) => `Event ${index + 1} in the history of this project.`).join('\n'),
   },
+  // Takes long enough in a terminal to look at the chat while Claude works.
+  terminalTask: {
+    prompt: 'Check the whole project from the terminal',
+    reply: 'The whole project is checked. Nothing is broken.',
+    terminalWorkMs: 8_000,
+  },
   // Slow enough to press Stop while it is still being written.
   longAnswer: {
     prompt: 'Explain how this project is organised, in detail',

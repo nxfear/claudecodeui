@@ -35,6 +35,29 @@ test('the Shell tab opens Claude in a terminal on the open session, and a prompt
   await expect(page.getByText(next.reply)).toBeVisible();
 });
 
+test('the chat shows Claude working in the Shell, then its reply, and stops showing it as working', async ({ page }) => {
+  const { prompt, reply } = conversations.terminalTask;
+  await openNewProject(page, createProjectFolder('terminal-task'));
+  await openView(page, 'Chat');
+  await sendPrompt(page, conversations.greeting.prompt);
+  await expect(page.getByText(conversations.greeting.reply)).toBeVisible();
+  await expect(stopButton(page)).toBeHidden();
+  await openView(page, 'Shell');
+  const terminal = page.locator('.xterm');
+  await expect(terminal).toContainText('Resumed the conversation');
+  await terminal.click();
+  await page.keyboard.type(prompt);
+  await page.keyboard.press('Enter');
+
+  await openView(page, 'Chat');
+  const working = page.getByText('Running in the Claude CLI');
+  await expect(working).toBeVisible();
+  await expect(page.getByText(prompt, { exact: true })).toBeVisible();
+
+  await expect(page.getByText(reply)).toBeVisible();
+  await expect(working).toBeHidden();
+});
+
 test('text selected in the Shell can be quoted into the prompt, and is not sent until Enter', async ({ page }) => {
   const { prompt, reply } = conversations.greeting;
   await openNewProject(page, createProjectFolder('terminal-quote'));

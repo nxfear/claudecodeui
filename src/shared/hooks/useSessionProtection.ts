@@ -23,6 +23,7 @@ const sessionActivitiesMatch = (left: SessionActivity, right: SessionActivity): 
   && left.canInterrupt === right.canInterrupt
   && left.startedAt === right.startedAt
   && Boolean(left.background) === Boolean(right.background)
+  && Boolean(left.external) === Boolean(right.external)
   && backgroundTasksKey(left.tasks) === backgroundTasksKey(right.tasks);
 
 const sessionActivityMapsMatch = (
@@ -107,8 +108,9 @@ export function useSessionProtection() {
       const existing = prev.get(sessionId);
       // A background-only entry is not a response, so nothing that reports
       // "no response in flight" — an idle subscribe ack, a rejected send —
-      // has anything to say about it.
-      if (!existing || existing.background) {
+      // has anything to say about it. Nor about a turn in a terminal, which
+      // the chat's server side does not run.
+      if (!existing || existing.background || existing.external) {
         return prev;
       }
 
@@ -194,12 +196,15 @@ export function useSessionProtection() {
           canInterrupt: snapshot.canInterrupt ?? existing?.canInterrupt ?? true,
           startedAt: snapshotStartedAt ?? existing?.startedAt ?? now,
           ...(snapshot.background ? { background: true } : {}),
+          ...(snapshot.external ? { external: true } : {}),
           ...(snapshot.tasks ? { tasks: snapshot.tasks } : {}),
         });
       }
 
       for (const [sessionId, activity] of prev) {
-        if (!incoming.has(sessionId) && now - activity.startedAt < LOCAL_ACTIVITY_GRACE_MS) {
+        // The grace is for a send the server has not registered yet. A turn in a
+        // terminal is only known from the server, so its absence means it ended.
+        if (!incoming.has(sessionId) && !activity.external && now - activity.startedAt < LOCAL_ACTIVITY_GRACE_MS) {
           updated.set(sessionId, activity);
         }
       }
@@ -210,7 +215,7 @@ export function useSessionProtection() {
 
   const isSessionProcessing = useCallback<IsSessionProcessing>((sessionId) => {
     const activity = sessionId ? processingSessionsRef.current.get(sessionId) : undefined;
-    return Boolean(activity && !activity.background);
+    return Boolean(activity && !activity.background && !activity.external);
   }, []);
 
   const getSessionActivity = useCallback<GetSessionActivity>(

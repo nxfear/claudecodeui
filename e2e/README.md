@@ -89,7 +89,8 @@ the transcript under `~/.claude/projects`. It can also ask for permission to
 use a tool and then run it (only `Write` so far). Started in a terminal, as the
 Shell tab does, the same program is a small prompt instead: it says which
 conversation it resumed, answers each typed line, and saves both to the same
-transcript the chat reads.
+transcript the chat reads. Like the real CLI it also keeps a file under
+`~/.claude/sessions` that says whether it is working on a turn.
 
 **Codex** (`codex.mjs`). CloudCLI runs it through `@openai/codex-sdk`, which
 starts `codex exec --experimental-json` for every turn. The fake lists a model

@@ -221,6 +221,12 @@ export type SessionActivity = {
    * while they run.
    */
   background?: boolean;
+  /**
+   * Set when the response is being produced by a CLI in a terminal, such as the
+   * Shell tab's. Nothing of it is streamed to the chat, which has to reload the
+   * transcript to show it, and only the running-sessions poll knows when it ends.
+   */
+  external?: boolean;
   /** The background tasks the session still has running, with or without a response in flight. */
   tasks?: BackgroundTaskSummary[];
 };
@@ -254,7 +260,7 @@ export type SyncProcessingSessions = (
   sessions: readonly SessionActivitySnapshot[],
 ) => void;
 
-/** Reports whether one session is currently producing a response; false for one that only has background tasks running. */
+/** Reports whether one session's response is being streamed to the chat; false for one that only has background tasks running or works in a terminal. */
 export type IsSessionProcessing = (sessionId?: string | null) => boolean;
 
 /** One running session as reported by the server, before it is folded into the client-side activity map. */
@@ -265,6 +271,8 @@ export type SessionActivitySnapshot = {
   startedAt?: number;
   /** True when the server lists the session for its background tasks alone, with no chat run. */
   background?: boolean;
+  /** True when a CLI in a terminal, not a chat run, is producing the response. */
+  external?: boolean;
   tasks?: BackgroundTaskSummary[];
 };
 

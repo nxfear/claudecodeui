@@ -253,7 +253,7 @@ What remains is a `Map<sessionId, SessionActivity>` of `{ statusText, canInterru
 | --- | --- |
 | `markSessionProcessing` | The composer, just before `chat.send`; a `chat_subscribed` ack with `isProcessing: true`; a `status` frame carrying text; a `permission_request` |
 | `markSessionIdle` | `complete`; `protocol_error`; a `chat_subscribed` ack with `isProcessing: false` |
-| `syncProcessingSessions` | Every 5 s from `GET /api/providers/sessions/running`, which returns `chatRunRegistry.listRunningRuns()` |
+| `syncProcessingSessions` | Every 5 s, and when the Chat tab or the page is shown, from `GET /api/providers/sessions/running`, which returns `chatRunRegistry.listRunningRuns()` |
 
 Two guards make it stable:
 

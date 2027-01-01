@@ -435,6 +435,7 @@ test('running sessions report a turn driven by the Claude CLI', { concurrency: f
             startedAt: 4_000,
             lastSeq: 0,
             canInterrupt: false,
+            external: true,
             statusText: 'Running in the Claude CLI',
           }]);
         },
@@ -527,6 +528,7 @@ test('a session working under the Antigravity CLI is listed until CloudCLI runs 
         startedAt: 789,
         lastSeq: 0,
         canInterrupt: false,
+        external: true,
         statusText: 'Running in the Antigravity CLI',
       }]);
 

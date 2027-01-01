@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
 } from 'react';
 import type { ReactNode } from 'react';
 
@@ -19,6 +20,7 @@ type RunningSessionApiItem = {
   statusText?: unknown;
   canInterrupt?: unknown;
   background?: unknown;
+  external?: unknown;
   tasks?: unknown;
 };
 
@@ -33,6 +35,8 @@ type SessionProtectionActions = {
   markSessionIdle: MarkSessionIdle;
   markSessionBackground: MarkSessionBackground;
   syncProcessingSessions: SyncProcessingSessions;
+  /** Asks the server now instead of at the next poll, for a view that is just being opened. */
+  refreshRunningSessions: () => Promise<void>;
   isSessionProcessing: IsSessionProcessing;
   getSessionActivity: GetSessionActivity;
 };
@@ -132,7 +136,12 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
     getSessionActivity,
   } = useSessionProtection();
 
+  // Counts the requests sent, and remembers the newest one answered: on a busy
+  // server an older answer can arrive last and must not bring back an ended turn.
+  const pollRef = useRef({ sent: 0, applied: 0 });
+
   const refreshRunningSessions = useCallback(async () => {
+    const poll = ++pollRef.current.sent;
     try {
       const response = await api.runningSessions();
       if (!response.ok) {
@@ -141,6 +150,10 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
 
       const payload = (await response.json()) as RunningSessionsApiPayload;
       const sessions = Array.isArray(payload.data?.sessions) ? payload.data.sessions : [];
+      if (poll < pollRef.current.applied) {
+        return;
+      }
+      pollRef.current.applied = poll;
 
       syncProcessingSessions(
         sessions
@@ -155,6 +168,7 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
               statusText: typeof session.statusText === 'string' ? session.statusText : undefined,
               canInterrupt: typeof session.canInterrupt === 'boolean' ? session.canInterrupt : undefined,
               background: session.background === true,
+              external: session.external === true,
               tasks: parseBackgroundTasks(session.tasks),
             };
           })
@@ -174,7 +188,18 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
       void refreshRunningSessions();
     }, 5000);
 
-    return () => window.clearInterval(interval);
+    // Browsers slow the timers of a hidden page down to one a minute.
+    const refreshWhenShown = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshRunningSessions();
+      }
+    };
+    document.addEventListener('visibilitychange', refreshWhenShown);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenShown);
+    };
   }, [refreshRunningSessions]);
 
   const actions = useMemo<SessionProtectionActions>(
@@ -183,6 +208,7 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
       markSessionIdle,
       markSessionBackground,
       syncProcessingSessions,
+      refreshRunningSessions,
       isSessionProcessing,
       getSessionActivity,
     }),
@@ -192,6 +218,7 @@ export function SessionProtectionProvider({ children }: { children: ReactNode })
       markSessionBackground,
       markSessionIdle,
       markSessionProcessing,
+      refreshRunningSessions,
       syncProcessingSessions,
     ],
   );

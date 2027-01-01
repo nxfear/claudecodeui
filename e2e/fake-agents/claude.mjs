@@ -18,6 +18,8 @@
 //   - stopping a turn
 //   - a tool call: asking for permission, then running the tool or taking the
 //     refusal
+//   - the file under ~/.claude/sessions that says whether a CLI in a terminal
+//     is working on a turn right now
 //   - `claude` started in a terminal, which is what the Shell tab does. It
 //     looks for `claude` on the PATH, not at CLAUDE_CLI_PATH, so the tests
 //     put this file there under that name (e2e/support/start-app.ts).
@@ -35,6 +37,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { Transform } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { findConversation, unscriptedReply } from './conversations.mjs';
 
@@ -526,11 +529,14 @@ function talkInTheTerminal() {
   const terminal = readline.createInterface({
     input, output: process.stdout, prompt: '> ', terminal: isTerminal,
   });
-  terminal.on('line', (typed) => {
+  reportTerminalStatus('idle');
+  terminal.on('line', async (typed) => {
     const prompt = typed.trim();
     logForTests({ typed: prompt });
     if (prompt) {
-      lastLine = answerInTheTerminal(prompt);
+      reportTerminalStatus('busy');
+      lastLine = await answerInTheTerminal(prompt);
+      reportTerminalStatus('idle');
       process.stdout.write(`${lastLine}\n`);
     }
     terminal.prompt();
@@ -540,8 +546,23 @@ function talkInTheTerminal() {
   terminal.prompt();
 }
 
+/** The real CLI keeps one file per running process, which CloudCLI reads to show a session as busy. */
+function reportTerminalStatus(status) {
+  const directory = path.join(os.homedir(), '.claude', 'sessions');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, `${process.pid}.json`), JSON.stringify({
+    pid: process.pid,
+    sessionId: session.id,
+    cwd: process.cwd(),
+    startedAt: Date.now() - Math.round(process.uptime() * 1000),
+    kind: 'interactive',
+    status,
+    statusUpdatedAt: Date.now(),
+  }));
+}
+
 /** One turn typed at the prompt, kept in the transcript like a turn from the chat. Returns the reply. */
-function answerInTheTerminal(prompt) {
+async function answerInTheTerminal(prompt) {
   const conversation = findConversation(prompt);
   const reply = conversation?.tool
     ? 'The fake Claude does not use tools in a terminal.'
@@ -553,6 +574,9 @@ function answerInTheTerminal(prompt) {
     output_tokens: countTokens(reply),
   };
   saveToTranscript('user', randomUUID(), { role: 'user', content: prompt });
+  if (conversation?.terminalWorkMs) {
+    await sleep(conversation.terminalWorkMs);
+  }
   saveToTranscript('assistant', randomUUID(), assistantMessageWith([{ type: 'text', text: reply }], 'end_turn', usage));
   return reply;
 }

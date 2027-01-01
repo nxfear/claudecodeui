@@ -43,6 +43,8 @@ type RunningSessionEntry = {
   lastSeq: number;
   background?: true;
   canInterrupt?: false;
+  /** The turn runs in a CLI of its own: none of its messages reach the chat's stream, only the transcript. */
+  external?: true;
   statusText?: string;
   tasks?: BackgroundTaskSummary[];
 };
@@ -459,6 +461,7 @@ export const sessionsService = {
         // There is no run here to abort: the turn belongs to a CLI process
         // CloudCLI does not own, so it can be reported but not interrupted.
         canInterrupt: false,
+        external: true,
       });
       runningById.set(session.session_id, entries[entries.length - 1]);
     }
