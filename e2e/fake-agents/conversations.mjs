@@ -33,6 +33,11 @@ export const conversations = {
     reply: 'Done. The notes are in notes.md.',
     replyWhenDenied: 'Understood, I left the project as it was.',
   },
+  // Many screens long, for journeys about what a terminal shows of a long history.
+  longHistory: {
+    prompt: 'List everything that happened in this project',
+    reply: Array.from({ length: 8000 }, (_, index) => `Event ${index + 1} in the history of this project.`).join('\n'),
+  },
   // Slow enough to press Stop while it is still being written.
   longAnswer: {
     prompt: 'Explain how this project is organised, in detail',

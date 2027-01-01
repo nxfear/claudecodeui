@@ -610,23 +610,15 @@ export function handleShellConnection(
             existingSession.timeoutId = null;
           }
 
+          // One frame for the whole history: the terminal parses a single write
+          // without drawing in between. Sent chunk by chunk, the history would
+          // visibly scroll by from its beginning.
           ws.send(
             JSON.stringify({
               type: 'output',
-              data: '\x1b[36m[Reconnected to existing session]\x1b[0m\r\n',
+              data: `\x1b[36m[Reconnected to existing session]\x1b[0m\r\n${existingSession.buffer.join('')}`,
             })
           );
-
-          if (existingSession.buffer.length > 0) {
-            existingSession.buffer.forEach((bufferedData) => {
-              ws.send(
-                JSON.stringify({
-                  type: 'output',
-                  data: bufferedData,
-                })
-              );
-            });
-          }
 
           const previous = existingSession.ws;
           existingSession.ws = ws;

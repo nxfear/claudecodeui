@@ -939,3 +939,18 @@ test('reattaching cancels the cleanup and replays what the pty printed meanwhile
   shell.tick(1);
   assert.equal(shell.pty.killed, true);
 });
+
+test('reattaching replays the whole history in one frame, so the browser cannot draw it scrolling by', (t) => {
+  const shell = startShellWithMockedClock(t);
+
+  shell.pty.emitData('first line\r\n');
+  shell.pty.emitData('second line\r\n');
+  shell.socket.emit('close');
+  shell.pty.emitData('last line\r\n');
+
+  const output = shell.attach().frames
+    .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+    .filter((frame) => frame.type === 'output');
+  assert.equal(output.length, 1);
+  assert.match(output[0].data ?? '', /Reconnected to existing session.*\r\nfirst line\r\nsecond line\r\nlast line\r\n$/);
+});
