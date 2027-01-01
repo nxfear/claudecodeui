@@ -125,6 +125,7 @@
     "loadFailed": "Unable to load files",
     "noMatchesFound": "No matches found",
     "tryDifferentSearch": "Try a different search term or clear the search",
+    "searchTruncated": "Too many matches to show all. Type more of the name.",
     "justNow": "just now",
     "minAgo": "{{count}} min ago",
     "hoursAgo": "{{count}} hours ago",

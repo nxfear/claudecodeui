@@ -13,21 +13,43 @@ const IMAGE_FILE_EXTENSIONS = new Set([
   'bmp',
 ]);
 
-export function filterFileTree(items: FileTreeNode[], query: string): FileTreeNode[] {
-  return items.reduce<FileTreeNode[]>((filteredItems, item) => {
-    const matchesName = item.name.toLowerCase().includes(query);
-    const filteredChildren =
-      item.type === 'directory' && item.children ? filterFileTree(item.children, query) : [];
+const DEFAULT_LOAD_ERROR = 'Unable to load the file tree for this project.';
 
-    if (matchesName || filteredChildren.length > 0) {
-      filteredItems.push({
-        ...item,
-        children: filteredChildren,
-      });
-    }
+/**
+ * Why the File Tree API refused a request. It reports refusals such as
+ * FILE_TREE_TOO_LARGE as { error: message }; showing that message tells the
+ * user what to do about it, instead of leaving an unexplained empty tree.
+ */
+export function readFileTreeError(responseBody: string): string {
+  try {
+    const parsedBody = JSON.parse(responseBody) as unknown;
+    const message = typeof parsedBody === 'object' && parsedBody !== null && 'error' in parsedBody
+      ? (parsedBody as { error: unknown }).error
+      : null;
+    return typeof message === 'string' && message.trim() ? message : DEFAULT_LOAD_ERROR;
+  } catch {
+    return DEFAULT_LOAD_ERROR;
+  }
+}
 
-    return filteredItems;
-  }, []);
+/** Puts the folder contents fetched so far into the tree. A folder still without `children` has not been read. */
+export function attachListings(
+  nodes: FileTreeNode[],
+  listings: ReadonlyMap<string, FileTreeNode[]>,
+): FileTreeNode[] {
+  return nodes.map((node) => {
+    const children = node.type === 'directory' ? node.children ?? listings.get(node.path) : undefined;
+    return children ? { ...node, children: attachListings(children, listings) } : node;
+  });
+}
+
+/** The open folders that are on screen: one inside a closed folder is not. */
+export function visibleOpenDirectories(nodes: FileTreeNode[], expandedDirs: ReadonlySet<string>): FileTreeNode[] {
+  return nodes.flatMap((node) => (
+    node.type === 'directory' && expandedDirs.has(node.path)
+      ? [node, ...visibleOpenDirectories(node.children ?? [], expandedDirs)]
+      : []
+  ));
 }
 
 // During search we auto-expand every directory present in the filtered subtree.

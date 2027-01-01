@@ -1812,8 +1812,23 @@ export type FileTreeServices = {
   }>;
   listProjectFiles(
     projectId: string,
-    options?: { respectGitignore: boolean },
+    options?: {
+      respectGitignore: boolean;
+      /** Start at this folder of the project instead of at its root. */
+      directoryPath?: string;
+      /** List one level only: folders come back without `children`. */
+      shallow?: boolean;
+    },
   ): Promise<FileTreeNode[]>;
+  /**
+   * Finds entries by a part of their name, anywhere in the project. Returns the
+   * matches inside the folders that lead to them; a folder without a match in
+   * it has no `children`. `truncated` tells that there may be more.
+   */
+  searchProjectFiles(
+    projectId: string,
+    options: { query: string; respectGitignore: boolean; signal?: AbortSignal },
+  ): Promise<{ files: FileTreeNode[]; truncated: boolean }>;
   createEntry(input: {
     projectId: string;
     parentPath: string;

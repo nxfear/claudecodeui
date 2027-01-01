@@ -17,7 +17,7 @@ const isAbsolutePath = (value: string): boolean => /^(\/|[A-Za-z]:\/)/.test(valu
  * (`decisions/`, as the model wrote it) while every node is keyed by the
  * absolute path the server built with its own platform separator. Expansion
  * stops at the last level actually present, so a folder hidden by `.gitignore`
- * or below the walk depth still opens as far as the tree goes.
+ * or not read yet still opens as far as the tree goes.
  */
 export function directoryRevealPaths(
   files: FileTreeNode[],
@@ -49,4 +49,13 @@ export function directoryRevealPaths(
   }
 
   return paths;
+}
+
+/** Whether the last of these nested folders has been read, so nothing deeper is still to come. */
+export function isDirectoryLoaded(files: FileTreeNode[], paths: string[]): boolean {
+  let level: FileTreeNode[] | undefined = files;
+  for (const path of paths) {
+    level = level?.find((node) => node.path === path)?.children;
+  }
+  return level !== undefined;
 }

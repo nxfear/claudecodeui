@@ -1,38 +1,63 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '@/shared/api';
+import { attachListings, readFileTreeError, visibleOpenDirectories } from '@/modules/file-tree/utils/fileTreeUtils';
 import type { Project,FileTreeNode } from '@/shared/types';
+
+type UseFileTreeDataArgs = {
+  selectedProject: Project | null;
+  expandedDirs: ReadonlySet<string>;
+  /** A folder that was opened could not be read. */
+  onDirectoryError: (path: string, message: string) => void;
+};
 
 type UseFileTreeDataResult = {
   files: FileTreeNode[];
   loading: boolean;
   error: string | null;
+  refreshKey: number;
   refreshFiles: () => void;
+  /** Puts the folder contents read so far into other nodes, such as search results. */
+  withListings: (nodes: FileTreeNode[]) => FileTreeNode[];
+  /** Reads the open folders among these nodes that have not been read yet. */
+  loadOpenDirectories: (nodes: FileTreeNode[], openDirs: ReadonlySet<string>) => void;
 };
 
-const DEFAULT_LOAD_ERROR = 'Unable to load the file tree for this project.';
+const NO_LISTINGS: ReadonlyMap<string, FileTreeNode[]> = new Map();
 
-// The API reports refusals such as FILE_TREE_TOO_LARGE as { error: message }.
-// Surfacing that message tells the user why the tree is missing and what to do
-// about it, instead of leaving them with an unexplained empty tree.
-function readResponseErrorMessage(responseBody: string): string | null {
-  try {
-    const parsedBody = JSON.parse(responseBody) as unknown;
-    const message = typeof parsedBody === 'object' && parsedBody !== null && 'error' in parsedBody
-      ? (parsedBody as { error: unknown }).error
-      : null;
-    return typeof message === 'string' && message.trim() ? message : null;
-  } catch {
-    return null;
+// One level of the tree; without a path, the project's top level.
+async function fetchLevel(projectId: string, signal: AbortSignal, path?: string): Promise<FileTreeNode[]> {
+  const response = await api.getFiles(projectId, { signal }, { shallow: true, path });
+  if (!response.ok) {
+    throw new Error(readFileTreeError(await response.text()));
   }
+  return (await response.json()) as FileTreeNode[];
 }
 
-export function useFileTreeData(selectedProject: Project | null): UseFileTreeDataResult {
-  const [files, setFiles] = useState<FileTreeNode[]>([]);
+/**
+ * Loads the tree one folder at a time: the top level when the tab opens, and a
+ * folder's contents when it is opened. Opening a project costs the same however
+ * many files are in it.
+ */
+export function useFileTreeData({
+  selectedProject,
+  expandedDirs,
+  onDirectoryError,
+}: UseFileTreeDataArgs): UseFileTreeDataResult {
+  // The project's top level, which everything else hangs under.
+  const [rootFiles, setRootFiles] = useState<FileTreeNode[]>([]);
+  // What the folders opened so far contain, by folder path.
+  const [listings, setListings] = useState(NO_LISTINGS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const requestedPathsRef = useRef(new Set<string>());
+  // The folders a refresh reads again, and the project they belong to.
+  const openPathsRef = useRef<{ projectId?: string; paths: string[] }>({ paths: [] });
+
+  const projectId = selectedProject?.projectId;
+  const files = useMemo(() => attachListings(rootFiles, listings), [rootFiles, listings]);
 
   const refreshFiles = useCallback(() => {
     setRefreshKey((prev) => prev + 1);
@@ -41,75 +66,110 @@ export function useFileTreeData(selectedProject: Project | null): UseFileTreeDat
   useEffect(() => {
     // File-tree requests use the DB projectId; the backend resolves it to the
     // project's absolute path through the projects table.
-    const projectId = selectedProject?.projectId;
-
+    setError(null);
     if (!projectId) {
-      setFiles([]);
+      setRootFiles([]);
+      setListings(NO_LISTINGS);
       setLoading(false);
-      setError(null);
       return;
     }
 
-    // Abort previous request
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    abortControllerRef.current = new AbortController();
-
-    // Track mount state so aborted or late responses do not enqueue stale state updates.
-    let isActive = true;
+    const abortController = new AbortController();
+    const { signal } = abortController;
+    abortControllerRef.current = abortController;
+    const openPaths = openPathsRef.current.projectId === projectId ? openPathsRef.current.paths : [];
+    requestedPathsRef.current = new Set(openPaths);
 
     const fetchFiles = async () => {
-      if (isActive) {
-        setLoading(true);
-        setError(null);
-      }
+      setLoading(true);
       try {
-        const response = await api.getFiles(projectId, { signal: abortControllerRef.current!.signal });
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('File fetch failed:', response.status, errorText);
-          if (isActive) {
-            setFiles([]);
-            setError(readResponseErrorMessage(errorText) ?? DEFAULT_LOAD_ERROR);
+        const [root, ...levels] = await Promise.all([
+          fetchLevel(projectId, signal),
+          // A folder that is gone by now is simply not in the new tree.
+          ...openPaths.map((path) => fetchLevel(projectId, signal, path).catch(() => null)),
+        ]);
+        if (signal.aborted) {
+          return;
+        }
+        const nextListings = new Map<string, FileTreeNode[]>();
+        openPaths.forEach((path, index) => {
+          const level = levels[index];
+          if (level) {
+            nextListings.set(path, level);
+          } else {
+            requestedPathsRef.current.delete(path);
           }
-          return;
-        }
-
-        const data = (await response.json()) as FileTreeNode[];
-        if (isActive) {
-          setFiles(data);
-        }
+        });
+        setRootFiles(root);
+        setListings(nextListings);
       } catch (error) {
-        if ((error as { name?: string }).name === 'AbortError') {
+        if (signal.aborted) {
           return;
         }
-
         console.error('Error fetching files:', error);
-        if (isActive) {
-          setFiles([]);
-          setError(DEFAULT_LOAD_ERROR);
-        }
-      } finally {
-        if (isActive) {
-          setLoading(false);
-        }
+        setRootFiles([]);
+        setListings(NO_LISTINGS);
+        setError((error as Error).message);
       }
+      setLoading(false);
     };
 
     void fetchFiles();
 
-    return () => {
-      isActive = false;
-      abortControllerRef.current?.abort();
+    return () => abortController.abort();
+  }, [projectId, refreshKey]);
+
+  const withListings = useCallback(
+    (nodes: FileTreeNode[]) => attachListings(nodes, listings),
+    [listings],
+  );
+
+  const loadOpenDirectories = useCallback((nodes: FileTreeNode[], openDirs: ReadonlySet<string>) => {
+    const signal = abortControllerRef.current?.signal;
+    if (!projectId || !signal || signal.aborted) {
+      return;
+    }
+    const requestedPaths = requestedPathsRef.current;
+    for (const { path, children } of visibleOpenDirectories(nodes, openDirs)) {
+      if (children || requestedPaths.has(path)) {
+        continue;
+      }
+      requestedPaths.add(path);
+      fetchLevel(projectId, signal, path).then(
+        (level) => {
+          if (!signal.aborted) {
+            setListings((previous) => new Map(previous).set(path, level));
+          }
+        },
+        (error: Error) => {
+          if (!signal.aborted) {
+            // Forgotten, so opening the folder again tries again.
+            requestedPaths.delete(path);
+            onDirectoryError(path, error.message);
+          }
+        },
+      );
+    }
+  }, [onDirectoryError, projectId]);
+
+  useEffect(() => {
+    if (loading) {
+      return;
+    }
+    openPathsRef.current = {
+      projectId,
+      paths: visibleOpenDirectories(files, expandedDirs).map(({ path }) => path),
     };
-  }, [selectedProject?.projectId, refreshKey]);
+    loadOpenDirectories(files, expandedDirs);
+  }, [expandedDirs, files, loadOpenDirectories, loading, projectId]);
 
   return {
     files,
     loading,
     error,
+    refreshKey,
     refreshFiles,
+    withListings,
+    loadOpenDirectories,
   };
 }

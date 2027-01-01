@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import JSZip from 'jszip';
 
 import { api } from '@/shared/api';
+import { readFileTreeError } from '@/modules/file-tree/utils/fileTreeUtils';
 import type { FileTreeNode,Project } from '@/shared/types';
 import { copyTextToClipboard, downloadBlob } from '@/shared/utils';
 
@@ -378,11 +379,13 @@ export function useFileTreeOperations({
       }
     };
 
-    // If the folder has children, process them
-    if (folder.children && folder.children.length > 0) {
-      for (const child of folder.children) {
-        await collectFiles(child, '');
-      }
+    // Listed in full here: the tree holds only the folders that were opened.
+    const listing = await api.getFiles(selectedProject.projectId, {}, { path: folder.path });
+    if (!listing.ok) {
+      throw new Error(readFileTreeError(await listing.text()));
+    }
+    for (const child of (await listing.json()) as FileTreeNode[]) {
+      await collectFiles(child, '');
     }
 
     // Generate ZIP file

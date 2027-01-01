@@ -4,6 +4,9 @@ type UseExpandedDirectoriesResult = {
   expandedDirs: Set<string>;
   toggleDirectory: (path: string) => void;
   expandDirectories: (paths: string[]) => void;
+  collapseDirectory: (path: string) => void;
+  /** Opens exactly these folders and closes every other one. */
+  replaceDirectories: (paths: string[]) => void;
   collapseAll: () => void;
 };
 
@@ -36,6 +39,18 @@ export function useExpandedDirectories(): UseExpandedDirectoriesResult {
     });
   }, []);
 
+  const collapseDirectory = useCallback((path: string) => {
+    setExpandedDirs((previous) => {
+      const next = new Set(previous);
+      next.delete(path);
+      return next;
+    });
+  }, []);
+
+  const replaceDirectories = useCallback((paths: string[]) => {
+    setExpandedDirs(new Set(paths));
+  }, []);
+
   const collapseAll = useCallback(() => {
     setExpandedDirs(new Set());
   }, []);
@@ -44,6 +59,8 @@ export function useExpandedDirectories(): UseExpandedDirectoriesResult {
     expandedDirs,
     toggleDirectory,
     expandDirectories,
+    collapseDirectory,
+    replaceDirectories,
     collapseAll,
   };
 }

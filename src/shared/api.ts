@@ -331,8 +331,15 @@ export const api = {
     get(fileContentPath(projectId, filePath), options),
   saveFile: (projectId: string, filePath: string, content: string) =>
     put(`/api/file-tree/projects/${projectId}/file`, { filePath, content }),
-  getFiles: (projectId: string, options: ApiRequestOptions = {}) =>
-    get(`/api/file-tree/projects/${projectId}/files${query({ respectGitignore: true })}`, options),
+  // The whole tree, or with `path` what is below that folder. `shallow` lists one
+  // level only, which is how the Files tab stays light on a very large project.
+  getFiles: (
+    projectId: string,
+    options: ApiRequestOptions = {},
+    { path, shallow }: { path?: string; shallow?: boolean } = {},
+  ) => get(`/api/file-tree/projects/${projectId}/files${query({ respectGitignore: true, shallow, path })}`, options),
+  searchFiles: (projectId: string, text: string, options: ApiRequestOptions = {}) =>
+    get(`/api/file-tree/projects/${projectId}/files/search${query({ respectGitignore: true, query: text })}`, options),
 
   // File operations
   createFile: (

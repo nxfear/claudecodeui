@@ -241,6 +241,15 @@ export default function FileTreeNode({
         rowContent
       )}
 
+      {isDirectory && isOpen && !item.children && (
+        <div
+          className="py-[3px] text-xs text-muted-foreground"
+          style={{ paddingLeft: `${(level + 1) * 16 + 4}px` }}
+        >
+          {t('fileTree.loading')}
+        </div>
+      )}
+
       {isDirectory && isOpen && hasChildren && (
         <div className="relative">
           <span

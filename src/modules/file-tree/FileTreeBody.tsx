@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next';
 
 import type { FileTreeNode, FileTreeViewMode } from '@/shared/types';
 import FileTreeEmptyState from '@/modules/file-tree/FileTreeEmptyState';
+import FileTreeLoadingState from '@/modules/file-tree/FileTreeLoadingState';
 import FileTreeList from '@/modules/file-tree/FileTreeList';
 
 type FileTreeBodyProps = {
   files: FileTreeNode[];
   filteredFiles: FileTreeNode[];
   error?: string | null;
+  // A search was typed and has no answer yet.
+  searchPending?: boolean;
   searchQuery: string;
   viewMode: FileTreeViewMode;
   expandedDirs: Set<string>;
@@ -44,6 +47,7 @@ export default function FileTreeBody({
   files,
   filteredFiles,
   error,
+  searchPending = false,
   searchQuery,
   viewMode,
   expandedDirs,
@@ -86,7 +90,9 @@ export default function FileTreeBody({
           title={t('fileTree.noFilesFound')}
           description={t('fileTree.checkProjectPath')}
         />
-      ) : filteredFiles.length === 0 && searchQuery ? (
+      ) : searchPending ? (
+        <FileTreeLoadingState />
+      ) : filteredFiles.length === 0 && searchQuery.trim() ? (
         <FileTreeEmptyState
           icon={Search}
           title={t('fileTree.noMatchesFound')}

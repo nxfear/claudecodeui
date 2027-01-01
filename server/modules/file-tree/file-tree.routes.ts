@@ -164,7 +164,25 @@ export function createFileTreeRouter(
   router.get('/projects/:projectId/files', createRouteHandler(async (request, response) => {
     response.json(await services.listProjectFiles(readProjectId(request), {
       respectGitignore: request.query.respectGitignore === 'true',
+      ...(request.query.shallow === 'true' ? { shallow: true } : {}),
+      ...(typeof request.query.path === 'string' && request.query.path
+        ? { directoryPath: request.query.path }
+        : {}),
     }));
+  }, logger));
+
+  router.get('/projects/:projectId/files/search', createRouteHandler(async (request, response) => {
+    // A browser that typed on, or left, no longer needs the walk to finish.
+    const abortController = new AbortController();
+    response.on('close', () => abortController.abort());
+    const result = await services.searchProjectFiles(readProjectId(request), {
+      query: readOptionalString(request.query.query) ?? '',
+      respectGitignore: request.query.respectGitignore === 'true',
+      signal: abortController.signal,
+    });
+    if (!abortController.signal.aborted) {
+      response.json(result);
+    }
   }, logger));
 
   router.post('/projects/:projectId/files/create', createRouteHandler(async (request, response) => {

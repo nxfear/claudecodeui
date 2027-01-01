@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect, useRef } from 'react';
+import { useCallback, useMemo, useState, useEffect, useRef } from 'react';
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Check, X, Loader2, Folder, Upload } from 'lucide-react';
@@ -13,7 +13,7 @@ import { useFileTreeViewMode } from '@/modules/file-tree/hooks/useFileTreeViewMo
 import { useFileTreeUpload } from '@/modules/file-tree/hooks/useFileTreeUpload';
 import type { DirectoryRevealRequest, FileTreeImageSelection, FileTreeNode,Project } from '@/shared/types';
 import { formatFileSize, formatRelativeTime, isImageFile } from '@/modules/file-tree/utils/fileTreeUtils';
-import { directoryRevealPaths } from '@/modules/file-tree/utils/revealDirectory';
+import { directoryRevealPaths, isDirectoryLoaded } from '@/modules/file-tree/utils/revealDirectory';
 import { ScrollArea, Input } from '@/shared/ui';
 import FileTreeBody from '@/modules/file-tree/FileTreeBody';
 import FileTreeDetailedColumns from '@/modules/file-tree/FileTreeDetailedColumns';
@@ -52,13 +52,45 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
     }
   }, [toast]);
 
-  const { files, loading, error, refreshFiles } = useFileTreeData(selectedProject);
   const { viewMode, changeViewMode } = useFileTreeViewMode();
-  const { expandedDirs, toggleDirectory, expandDirectories, collapseAll } = useExpandedDirectories();
-  const { searchQuery, setSearchQuery, filteredFiles } = useFileTreeSearch({
-    files,
-    expandDirectories,
+  const treeFolders = useExpandedDirectories();
+  // Search results open and close on their own: a search can open hundreds of
+  // folders, which must not stay open (and be read) once it is cleared.
+  const searchFolders = useExpandedDirectories();
+  const { expandDirectories, collapseDirectory: collapseTreeFolder } = treeFolders;
+  const { collapseDirectory: collapseSearchFolder } = searchFolders;
+
+  // A folder that could not be read closes again, so a second click retries.
+  const handleDirectoryError = useCallback((path: string, message: string) => {
+    collapseTreeFolder(path);
+    collapseSearchFolder(path);
+    showToast(message, 'error');
+  }, [collapseSearchFolder, collapseTreeFolder, showToast]);
+
+  const {
+    files, loading, error, refreshKey, refreshFiles, withListings, loadOpenDirectories,
+  } = useFileTreeData({
+    selectedProject,
+    expandedDirs: treeFolders.expandedDirs,
+    onDirectoryError: handleDirectoryError,
   });
+  const { searchQuery, setSearchQuery, isSearching, searchResult } = useFileTreeSearch({
+    projectId: selectedProject?.projectId,
+    refreshKey,
+    onResults: searchFolders.replaceDirectories,
+  });
+  const { expandedDirs, toggleDirectory, collapseAll } = isSearching ? searchFolders : treeFolders;
+  const filteredFiles = useMemo(
+    () => (isSearching ? withListings(searchResult?.files ?? []) : files),
+    [files, isSearching, searchResult, withListings],
+  );
+
+  // A folder found by name shows its contents when it is opened.
+  useEffect(() => {
+    if (isSearching && !loading) {
+      loadOpenDirectories(filteredFiles, expandedDirs);
+    }
+  }, [expandedDirs, filteredFiles, isSearching, loadOpenDirectories, loading]);
 
   // The reveal request already served, so a later tree refresh does not fold
   // the folders open again over a collapse the user has since made.
@@ -66,7 +98,8 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
 
   // Expand every ancestor between the project root and the requested folder.
   // A request that arrives before the tree finds nothing to expand and is
-  // retried when `files` lands.
+  // retried when `files` lands. So is one for a deeper folder, each time the
+  // level above it has been read.
   useEffect(() => {
     const projectRoot = selectedProject?.path || selectedProject?.fullPath;
     if (!revealDirectory || !projectRoot || revealedRef.current === revealDirectory) {
@@ -76,7 +109,9 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
     if (paths.length === 0) {
       return;
     }
-    revealedRef.current = revealDirectory;
+    if (isDirectoryLoaded(files, paths)) {
+      revealedRef.current = revealDirectory;
+    }
     expandDirectories(paths);
   }, [revealDirectory, selectedProject?.path, selectedProject?.fullPath, expandDirectories, files]);
 
@@ -259,10 +294,17 @@ export default function FileTree({ selectedProject, onFileOpen, revealDirectory 
           </div>
         )}
 
+        {isSearching && searchResult?.truncated && (
+          <p role="status" className="px-1 py-1 text-xs text-muted-foreground">
+            {t('fileTree.searchTruncated', 'Too many matches to show all. Type more of the name.')}
+          </p>
+        )}
+
         <FileTreeBody
           files={files}
           filteredFiles={filteredFiles}
-          error={error}
+          error={isSearching ? searchResult?.error : error}
+          searchPending={isSearching && !searchResult}
           searchQuery={searchQuery}
           viewMode={viewMode}
           expandedDirs={expandedDirs}
