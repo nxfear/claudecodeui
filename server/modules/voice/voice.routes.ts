@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 
 import express from 'express';
 
@@ -106,7 +107,10 @@ export function createVoiceRouter(dependencies: VoiceRouterDependencies): expres
       return;
     }
 
-    Readable.fromWeb(result.value.body).on('error', (error) => response.destroy(error)).pipe(response);
+    // Node fetch supplies a Web stream even when DOM typings omit async iteration.
+    Readable.fromWeb(result.value.body as NodeReadableStream<Uint8Array>)
+      .on('error', (error) => response.destroy(error))
+      .pipe(response);
   }));
 
   return router;

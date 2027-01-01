@@ -35,7 +35,10 @@ function readPathname(url: string | undefined): string | null {
 export function attachWebSocketHeartbeat(
   ws: WebSocket,
   intervalMs = 30_000,
-  scheduler = {
+  scheduler: {
+    setInterval(callback: () => void, delay: number): NodeJS.Timeout;
+    clearInterval(timer: NodeJS.Timeout): void;
+  } = {
     setInterval,
     clearInterval,
   },
