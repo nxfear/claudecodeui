@@ -1228,15 +1228,12 @@ async function loadMcpConfig(cwd: string | undefined): Promise<AnyRecord | null>
  * @param {Object} context - Provider-scoped model, session, and auth lookups
  * @returns {Promise<void>}
  */
-function shellOnly(): boolean { return true; }
-
 async function queryClaudeSDK(
   command: string,
   options: AnyRecord = {},
   ws: ClaudeRuntimeWriter,
   context: ProviderRuntimeContext,
 ): Promise<void> {
-  if (shellOnly()) throw new Error('SDK chat disabled. Use Shell.');
   const { sessionId, sessionSummary } = options;
   // Callers pass the stable app session id; the SDK only understands the
   // provider-native id recorded on the session row.

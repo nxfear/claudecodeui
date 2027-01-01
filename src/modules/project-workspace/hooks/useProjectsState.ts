@@ -388,7 +388,7 @@ const isValidTab = (tab: string): tab is AppTab => {
 const readPersistedTab = (): AppTab => {
   try {
     const stored = localStorage.getItem('activeTab');
-    if (stored && stored !== 'chat' && isValidTab(stored)) {
+    if (stored && isValidTab(stored)) {
       return stored as AppTab;
     }
   } catch {
@@ -1092,8 +1092,10 @@ export function useProjectsState({
     (project: Project) => {
       setSelectedProject(project);
       setSelectedSession(null);
-      setActiveTab('shell');
-      shellDraft(project.fullPath || project.path || '', true);
+      if (activeTab !== 'chat') {
+        setActiveTab('shell');
+        shellDraft(project.fullPath || project.path || '', true);
+      }
       setNewSessionTrigger((previous) => previous + 1);
       navigate('/');
 
@@ -1101,7 +1103,7 @@ export function useProjectsState({
         setSidebarOpen(false);
       }
     },
-    [isMobile, navigate],
+    [activeTab, isMobile, navigate],
   );
 
   const handleSessionDelete = useCallback(

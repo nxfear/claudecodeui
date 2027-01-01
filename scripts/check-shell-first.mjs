@@ -20,6 +20,16 @@ for (const change of [{forceRestart:false}, {bypassPermissions:undefined}, {bypa
 assert.match(ws, /bypass: existingSession.bypass/);
 assert.match(ws, /wantsBypass\(message\) \? ' --dangerously-skip-permissions'/);
 assert.doesNotMatch(read('server/modules/providers/list/claude/claude-auth.provider.ts'),/credentials\.json|readFile/);
-assert.doesNotMatch(read('src/modules/project-workspace/WorkspaceMain.tsx'),/<ChatInterface/);
+const workspace = read('src/modules/project-workspace/WorkspaceMain.tsx');
+for (const component of ['ChatInterface', 'StandaloneShell', 'AntigravityLogin']) {
+  assert(workspace.includes('<' + component));
+}
+assert.doesNotMatch(workspace, /requestedTab === 'chat'/);
+const tabs = read('src/modules/project-workspace/WorkspaceTabs.tsx');
+assert.match(tabs, /tabs.chat/);
+assert.match(tabs, /tabs.shell/);
+const runtime = read('server/modules/providers/list/claude/claude-runtime.provider.ts');
+assert.doesNotMatch(runtime, /shellOnly|SDK chat disabled/);
+assert.match(runtime, /buildClaudeSdkEnv/);
 assert.match(read('src/modules/project-workspace/hooks/useProjectsState.ts'),/return 'shell';/);
 console.log('Shell-first checks passed');
