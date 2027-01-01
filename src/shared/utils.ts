@@ -56,6 +56,7 @@ function fallbackCopyToClipboard(text: string): boolean {
     return false;
   }
 
+  const focusedBefore = document.activeElement;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.setAttribute('readonly', '');
@@ -74,6 +75,11 @@ function fallbackCopyToClipboard(text: string): boolean {
     copied = false;
   } finally {
     document.body.removeChild(textarea);
+    // Removing the focused textarea leaves the focus nowhere, and what the user
+    // types next, such as into the terminal, would be lost.
+    if (focusedBefore instanceof HTMLElement) {
+      focusedBefore.focus({ preventScroll: true });
+    }
   }
 
   return copied;

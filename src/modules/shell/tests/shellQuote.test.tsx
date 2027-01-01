@@ -168,6 +168,20 @@ describe('the quote button', () => {
   });
 });
 
+it('what is typed after Claude Code copies a selection still goes to the terminal without clipboard access', async () => {
+  // A page served over plain HTTP has no navigator.clipboard.
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+  render(<TestShell />);
+  await write(BRACKETED_PASTE_ON + MOUSE_TRACKING_ON);
+  act(() => terminalRef.current!.focus());
+
+  press();
+  release();
+  await write(clipboardWrite('some text'));
+
+  expect(document.activeElement).toBe(terminalRef.current!.textarea);
+});
+
 it('the touch selection menu quotes too, and only while the prompt can take a quote', async () => {
   Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 1 });
   const { container } = render(<TestShell />);

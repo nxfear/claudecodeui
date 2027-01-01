@@ -52,7 +52,11 @@ test('text selected in the Shell can be quoted into the prompt, and is not sent 
   await page.mouse.down();
   await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
-  await page.getByRole('button', { name: 'Quote in reply' }).click();
+  const quoteButton = page.getByRole('button', { name: 'Quote in reply' });
+  await expect(quoteButton).toBeVisible();
+  // Copying the selection has not taken the focus from the terminal.
+  await expect(page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused();
+  await quoteButton.click();
 
   await expect(terminal).toContainText(`> > ${reply}`);
   // The terminal has the focus again, so the answer goes right after the quote.
