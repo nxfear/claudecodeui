@@ -29,9 +29,21 @@ const a=draft('p');
 assert.equal(draft('p'),a);
 const b=draft('p',true);
 assert.notEqual(a,b);
+// Imports are stripped in this VM. Model per-PTY snapshots, including delayed delivery.
+function createShellScreen() {
+  let output = '';
+  return {
+    write(chunk) { output += chunk; },
+    resize() {},
+    snapshot(receive) {
+      const captured = output;
+      queueMicrotask(() => receive(captured));
+    },
+  };
+}
 let timers=0;
 const handle=load('server/modules/websocket/services/shell-websocket.service.ts','handleShellConnection',{
-  randomUUID,fs,os:{...os,homedir:()=>'/nonexistent'},path,Buffer, console,process:{cwd:process.cwd,platform:"linux",env:{PATH:'/bin'}},
+  createShellScreen,randomUUID,fs,os:{...os,homedir:()=>'/nonexistent'},path,Buffer, console,process:{cwd:process.cwd,platform:"linux",env:{PATH:'/bin'}},
   parseIncomingJsonObject:JSON.parse,WebSocket:{OPEN:1},setTimeout:()=>++timers,clearTimeout() {}
 });
 const terms=[];
@@ -41,7 +53,7 @@ function connect(draftId, owner='one',extra={}) {
     input(data){this.emit('message',JSON.stringify({type:'input',data}))}});
   handle(ws,{resolveProviderSessionId:()=>null,spawnPty:(_,args)=>{
     const t={cmd:args.at(-1),writes:[],onData(cb){this.out=cb},onExit(cb){this.exit=cb},
-      kill(){this.killed=true},write(s){this.writes.push(s)}};
+      resize(){},kill(){this.killed=true},write(s){this.writes.push(s)}};
     terms.push(t);return t;
   }},owner);
   ws.emit('message',JSON.stringify({type:'init',provider:'claude',projectPath:'.',draftId,...extra}));
@@ -63,7 +75,11 @@ terms[0].out('running');
 assert.equal(timers,0);
 const reattached=connect(a);
 assert.equal(terms.length,2);
-assert(reattached.frames.some(m=>m.type==='output' && m.data.endsWith('\r\nstill running')));
+terms[0].out(' after reconnect');
+await Promise.resolve();
+const replay = reattached.frames.filter(m => m.type === 'output').map(m => m.data).join('');
+assert.match(replay, /\[Reconnected to existing session\]/);
+assert(replay.endsWith('\x1b[Hstill running after reconnect'), JSON.stringify(replay));
 assert(!terms[0].killed);
 connect(a,'two');
 assert.equal(terms.length,3);
