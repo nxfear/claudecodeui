@@ -267,6 +267,16 @@
     "forkFromHere": "Ответвить отсюда",
     "answeredBy": "Ответил {{model}}"
   },
+  "planLimits": {
+    "title": "Лимиты",
+    "fiveHourShort": "5ч",
+    "sevenDayShort": "нед",
+    "fiveHour": "Сессия, 5 часов",
+    "sevenDay": "Неделя, все модели",
+    "model": "Неделя, {{model}}",
+    "used": "Использовано {{percent}}%",
+    "resets": "Сброс: {{time}}"
+  },
   "quote": {
     "reply": "Цитировать в ответе",
     "replyInNewSession": "Цитировать в новом сеансе",

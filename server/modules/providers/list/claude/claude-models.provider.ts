@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
-import os from 'node:os';
 
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { ModelInfo, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 
 import { sessionsDb } from '@/modules/database/index.js';
 import { ClaudeProviderAuth } from '@/modules/providers/list/claude/claude-auth.provider.js';
+import { askIdleClaude } from '@/modules/providers/list/claude/claude-idle-query.js';
 import { bedrockModelsService } from '@/modules/providers/services/bedrock-models.service.js';
 import { claudeModelRestrictionsService } from '@/modules/providers/services/claude-model-restrictions.service.js';
 import type { ClaudeModelRestrictions } from '@/modules/providers/services/claude-model-restrictions.service.js';
@@ -14,7 +14,6 @@ import {
   isListedModelId,
   type CliModelListingStore,
 } from '@/modules/providers/shared/models/cli-model-listing.js';
-import { resolveClaudeCodeExecutablePath } from '@/shared/claude-cli-path.js';
 import type { IProviderModels } from '@/shared/interfaces.js';
 import type {
   BedrockFoundationModel,
@@ -524,53 +523,13 @@ const CLAUDE_MODELS_TIMEOUT_MS = 30_000;
  * Asks the Claude Code CLI which models it offers this install: the list its
  * own `/model` picker shows, which follows the account and the CLI version, so
  * it names a new release as soon as the CLI knows it.
- *
- * The prompt stream never yields, so no turn runs and nothing is sent to the
- * model. `persistSession: false` keeps the CLI from writing a transcript, which
- * the session list would otherwise show as a stray chat (the reason this lookup
- * was switched off before). No settings files are read and no MCP servers are
- * started: hooks and servers must not run on a catalog refresh. The CLI still
- * sees the server's environment, so model overrides set there apply.
  */
-const readClaudeCliModels = async (startQuery: typeof query): Promise<ClaudeListedModel[]> => {
-  let release: () => void = () => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  // Ends without a message once released, which also closes the CLI's stdin.
-  const prompt: AsyncIterable<SDKUserMessage> = {
-    [Symbol.asyncIterator]: () => ({
-      next: () => held.then((): IteratorResult<SDKUserMessage> => ({ done: true, value: undefined })),
-    }),
-  };
-  const abortController = new AbortController();
-  const executablePath = resolveClaudeCodeExecutablePath(process.env.CLAUDE_CLI_PATH);
-  const queryInstance = startQuery({
-    prompt,
-    options: {
-      abortController,
-      cwd: os.homedir(),
-      persistSession: false,
-      settingSources: [],
-      strictMcpConfig: true,
-      ...(executablePath ? { pathToClaudeCodeExecutable: executablePath } : {}),
-    },
-  });
-
-  let timer: NodeJS.Timeout | undefined;
-  const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('The Claude Code CLI did not list its models in time.')),
-      CLAUDE_MODELS_TIMEOUT_MS,
-    );
-  });
-  try {
-    return await Promise.race([queryInstance.supportedModels(), timedOut]);
-  } finally {
-    clearTimeout(timer);
-    release();
-    abortController.abort();
-    queryInstance.close();
-  }
-};
+const readClaudeCliModels = (startQuery: typeof query): Promise<ClaudeListedModel[]> => askIdleClaude({
+  startQuery,
+  ask: (cli) => cli.supportedModels(),
+  timeoutMs: CLAUDE_MODELS_TIMEOUT_MS,
+  timeoutMessage: 'The Claude Code CLI did not list its models in time.',
+});
 
 /** The built-in `default` row, whose effort levels a listed `default` row keeps. */
 const CLAUDE_BUILT_IN_DEFAULT_OPTION = CLAUDE_PREDEFINED_MODELS.OPTIONS.find(

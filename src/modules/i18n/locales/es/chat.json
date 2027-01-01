@@ -333,6 +333,16 @@
     "forkFromHere": "Bifurcar desde aquí",
     "answeredBy": "Respondido por {{model}}"
   },
+  "planLimits": {
+    "title": "Límites de uso",
+    "fiveHourShort": "5 h",
+    "sevenDayShort": "sem.",
+    "fiveHour": "Sesión de 5 horas",
+    "sevenDay": "Semana, todos los modelos",
+    "model": "Semana, {{model}}",
+    "used": "{{percent}} % usado",
+    "resets": "Se restablece: {{time}}"
+  },
   "quote": {
     "reply": "Citar en la respuesta",
     "replyInNewSession": "Citar en una nueva sesión",

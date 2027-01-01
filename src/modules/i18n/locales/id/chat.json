@@ -296,6 +296,16 @@
     "forkFromHere": "Fork dari sini",
     "answeredBy": "Dijawab oleh {{model}}"
   },
+  "planLimits": {
+    "title": "Batas penggunaan",
+    "fiveHourShort": "5j",
+    "sevenDayShort": "mgg",
+    "fiveHour": "Sesi 5 jam",
+    "sevenDay": "Minggu ini, semua model",
+    "model": "Minggu ini, {{model}}",
+    "used": "{{percent}}% terpakai",
+    "resets": "Direset: {{time}}"
+  },
   "quote": {
     "reply": "Kutip dalam balasan",
     "replyInNewSession": "Kutip di sesi baru",

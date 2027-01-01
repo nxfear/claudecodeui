@@ -285,6 +285,16 @@
     "forkFromHere": "從此處分支",
     "answeredBy": "由 {{model}} 回答"
   },
+  "planLimits": {
+    "title": "使用限額",
+    "fiveHourShort": "5小時",
+    "sevenDayShort": "本週",
+    "fiveHour": "5 小時工作階段",
+    "sevenDay": "本週，所有模型",
+    "model": "本週，{{model}}",
+    "used": "已用 {{percent}}%",
+    "resets": "重置時間：{{time}}"
+  },
   "quote": {
     "reply": "在回覆中引用",
     "replyInNewSession": "在新工作階段中引用",

@@ -255,6 +255,16 @@
     "forkFromHere": "Dirama da qui",
     "answeredBy": "Risposto da {{model}}"
   },
+  "planLimits": {
+    "title": "Limiti di utilizzo",
+    "fiveHourShort": "5 h",
+    "sevenDayShort": "sett.",
+    "fiveHour": "Sessione di 5 ore",
+    "sevenDay": "Settimana, tutti i modelli",
+    "model": "Settimana, {{model}}",
+    "used": "{{percent}}% usato",
+    "resets": "Ripristino: {{time}}"
+  },
   "quote": {
     "reply": "Cita nella risposta",
     "replyInNewSession": "Cita in una nuova sessione",

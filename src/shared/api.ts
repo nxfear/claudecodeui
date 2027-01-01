@@ -452,6 +452,7 @@ export const api = {
       get(`/api/providers/${encodeURIComponent(provider)}/cli`),
     updateCli: (provider: string) =>
       post(`/api/providers/${encodeURIComponent(provider)}/cli/update`),
+    usageLimits: (provider: string) => get(`/api/providers/${encodeURIComponent(provider)}/usage-limits`),
     claudeSettingsPermissions: () => get('/api/providers/claude/settings-permissions'),
 
     models: (provider: string) => get(`/api/providers/${provider}/models`),

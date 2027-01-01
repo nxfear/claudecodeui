@@ -7,6 +7,7 @@ import { providerCliService } from '@/modules/providers/services/provider-cli.se
 import { providerMcpService } from '@/modules/providers/services/mcp.service.js';
 import { providerModelsService } from '@/modules/providers/services/provider-models.service.js';
 import { providerTokenUsageService } from '@/modules/providers/services/provider-token-usage.service.js';
+import { providerUsageLimitsService } from '@/modules/providers/services/provider-usage-limits.service.js';
 import { providerSkillsService } from '@/modules/providers/services/skills.service.js';
 import { sessionConversationsSearchService } from '@/modules/providers/services/session-conversations-search.service.js';
 import { sideQuestionsService } from '@/modules/providers/services/side-questions.service.js';
@@ -656,6 +657,15 @@ router.get(
     const provider = parseProvider(req.params.provider);
     const status = await providerAuthService.getProviderAuthStatus(provider);
     res.json(createApiSuccessResponse(status));
+  }),
+);
+
+/** How much of the account's plan limits is used, or null where there are none to show. */
+router.get(
+  '/:provider/usage-limits',
+  asyncHandler(async (req: Request, res: Response) => {
+    const provider = parseProvider(req.params.provider);
+    res.json(createApiSuccessResponse({ windows: await providerUsageLimitsService.getUsageLimits(provider) }));
   }),
 );
 

@@ -313,6 +313,16 @@
     "forkFromHere": "从此处派生",
     "answeredBy": "由 {{model}} 回答"
   },
+  "planLimits": {
+    "title": "使用限额",
+    "fiveHourShort": "5小时",
+    "sevenDayShort": "本周",
+    "fiveHour": "5 小时会话",
+    "sevenDay": "本周，所有模型",
+    "model": "本周，{{model}}",
+    "used": "已用 {{percent}}%",
+    "resets": "重置时间：{{time}}"
+  },
   "quote": {
     "reply": "在回复中引用",
     "replyInNewSession": "在新会话中引用",

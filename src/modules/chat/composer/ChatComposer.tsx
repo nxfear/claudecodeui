@@ -33,6 +33,7 @@ import AttachmentRejectionNotice from '@/modules/chat/composer/AttachmentRejecti
 import VoiceInputButton from '@/modules/chat/composer/VoiceInputButton';
 import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequestsBanner';
 import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
+import UsageLimitsIndicator from '@/modules/chat/composer/UsageLimitsIndicator';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
@@ -68,6 +69,8 @@ type ChatComposerProps = {
   permissionMode: PermissionMode;
   availablePermissionModes: PermissionMode[];
   onSelectPermissionMode: (mode: PermissionMode) => void;
+  /** The agent this chat is with, whose plan limits are shown. */
+  provider: string;
   providerLabel: string;
   effort: string;
   availableEffortOptions: NonNullable<ProviderModelOption['effort']>['values'];
@@ -159,6 +162,7 @@ export default function ChatComposer({
   permissionMode,
   availablePermissionModes,
   onSelectPermissionMode,
+  provider,
   providerLabel,
   effort,
   availableEffortOptions,
@@ -512,6 +516,7 @@ export default function ChatComposer({
             )}
 
             <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+            <UsageLimitsIndicator provider={provider} isLoading={isLoading} />
 
             {onClearContext && (
               <PromptInputButton

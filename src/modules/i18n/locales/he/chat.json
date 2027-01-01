@@ -298,6 +298,16 @@
     "forkFromHere": "פיצול מכאן",
     "answeredBy": "נענה על ידי {{model}}"
   },
+  "planLimits": {
+    "title": "מגבלות שימוש",
+    "fiveHourShort": "5 ש׳",
+    "sevenDayShort": "שבוע",
+    "fiveHour": "סשן של 5 שעות",
+    "sevenDay": "שבוע, כל המודלים",
+    "model": "שבוע, {{model}}",
+    "used": "{{percent}}% בשימוש",
+    "resets": "איפוס: {{time}}"
+  },
   "quote": {
     "reply": "ציטוט בתשובה",
     "replyInNewSession": "ציטוט בסשן חדש",

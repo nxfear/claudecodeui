@@ -30,11 +30,14 @@ export function useComposerMenuAnchor(
     }
 
     const right = Math.max(VIEWPORT_MARGIN, window.innerWidth - rect.right);
+    const maxWidth = Math.max(200, Math.min(preferredWidth, window.innerWidth - right - VIEWPORT_MARGIN));
     setAnchor({
-      right,
+      // Near the left edge the menu is wider than the room beside its trigger,
+      // so it moves right instead of off the screen.
+      right: Math.max(VIEWPORT_MARGIN, Math.min(right, window.innerWidth - maxWidth - VIEWPORT_MARGIN)),
       bottom: window.innerHeight - rect.top + MENU_GAP,
       maxHeight: Math.max(160, rect.top - MENU_GAP - VIEWPORT_MARGIN),
-      maxWidth: Math.max(200, Math.min(preferredWidth, window.innerWidth - right - VIEWPORT_MARGIN)),
+      maxWidth,
     });
   }, [preferredWidth]);
 

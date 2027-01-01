@@ -336,6 +336,16 @@
     "editAndResend": "Upravit a znovu odeslat",
     "forkFromHere": "Rozvětvit odsud"
   },
+  "planLimits": {
+    "title": "Limity využití",
+    "fiveHourShort": "5 h",
+    "sevenDayShort": "týd.",
+    "fiveHour": "5hodinová relace",
+    "sevenDay": "Týden, všechny modely",
+    "model": "Týden, {{model}}",
+    "used": "Využito {{percent}} %",
+    "resets": "Obnovení: {{time}}"
+  },
   "quote": {
     "reply": "Citovat v odpovědi",
     "replyInNewSession": "Citovat v nové relaci",

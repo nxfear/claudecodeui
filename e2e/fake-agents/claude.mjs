@@ -582,6 +582,17 @@ function firstPromptIn(transcriptFile) {
 // Requests from the SDK
 // ---------------------------------------------------------------------------
 
+/** How much of the plan's limits is used, as the real CLI reports it for a subscription. */
+const PLAN_USAGE = {
+  subscription_type: 'max',
+  rate_limits_available: true,
+  rate_limits: {
+    five_hour: { utilization: 47, resets_at: '2030-01-01T19:00:00+00:00' },
+    seven_day: { utilization: 82, resets_at: '2030-01-06T12:00:00+00:00' },
+    model_scoped: [{ display_name: 'Fable', utilization: 5, resets_at: '2030-01-06T12:00:00+00:00' }],
+  },
+};
+
 /**
  * The SDK asks for things with `control_request` lines and waits for the
  * matching `control_response`. `initialize` comes first on every launch; its
@@ -603,7 +614,9 @@ function answerControlRequest(line) {
           account: {},
           pid: process.pid,
         }
-      : {};
+      : kind === 'get_usage'
+        ? PLAN_USAGE
+        : {};
   process.stdout.write(
     `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: line.request_id, response: answer } })}\n`,
   );

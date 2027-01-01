@@ -257,6 +257,16 @@
     "forkFromHere": "Dupliquer à partir d’ici",
     "answeredBy": "Répondu par {{model}}"
   },
+  "planLimits": {
+    "title": "Limites d'utilisation",
+    "fiveHourShort": "5 h",
+    "sevenDayShort": "sem.",
+    "fiveHour": "Session de 5 heures",
+    "sevenDay": "Semaine, tous les modèles",
+    "model": "Semaine, {{model}}",
+    "used": "{{percent}} % utilisés",
+    "resets": "Réinitialisation : {{time}}"
+  },
   "quote": {
     "reply": "Citer dans la réponse",
     "replyInNewSession": "Citer dans une nouvelle session",

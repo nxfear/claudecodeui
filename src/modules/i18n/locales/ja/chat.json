@@ -375,6 +375,16 @@
     "forkFromHere": "ここから分岐",
     "answeredBy": "{{model}} が回答"
   },
+  "planLimits": {
+    "title": "使用制限",
+    "fiveHourShort": "5時間",
+    "sevenDayShort": "週",
+    "fiveHour": "5時間セッション",
+    "sevenDay": "週間、全モデル",
+    "model": "週間、{{model}}",
+    "used": "{{percent}}% 使用済み",
+    "resets": "リセット: {{time}}"
+  },
   "quote": {
     "reply": "返信で引用",
     "replyInNewSession": "新しいセッションで引用",

@@ -399,6 +399,16 @@
     "forkFromHere": "Fork from here",
     "answeredBy": "Answered by {{model}}"
   },
+  "planLimits": {
+    "title": "Usage limits",
+    "fiveHourShort": "5h",
+    "sevenDayShort": "week",
+    "fiveHour": "5-hour session",
+    "sevenDay": "Week, all models",
+    "model": "Week, {{model}}",
+    "used": "{{percent}}% used",
+    "resets": "Resets {{time}}"
+  },
   "quote": {
     "reply": "Quote in reply",
     "replyInNewSession": "Quote in new session",

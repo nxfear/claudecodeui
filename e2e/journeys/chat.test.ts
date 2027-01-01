@@ -1,7 +1,7 @@
 import { conversations } from '../fake-agents/conversations.mjs';
 import { DEMO_PROJECT_DIRECTORY } from '../support/environment.js';
 import { expect, test } from '../support/journey.js';
-import { addProject, createProjectFolder, sendPrompt, stopButton, turnsStopped } from '../support/app.js';
+import { addProject, createProjectFolder, openNewProject, openView, sendPrompt, stopButton, turnsStopped } from '../support/app.js';
 
 test('a prompt in a new project gets a reply from Claude, and the conversation survives a reload', async ({ page }) => {
   const { prompt, reply } = conversations.greeting;
@@ -42,4 +42,23 @@ test('a reply can be stopped while it is being written, and the chat carries on 
   // The same session takes the next prompt.
   await sendPrompt(page, conversations.greeting.prompt);
   await expect(page.getByText(conversations.greeting.reply)).toBeVisible();
+});
+
+test('the chat shows how much of the plan limits is used, and every limit on click', async ({ page }) => {
+  await openNewProject(page, createProjectFolder('plan-limits'));
+  await openView(page, 'Chat');
+
+  const limits = page.getByRole('button', { name: /^Usage limits/ });
+  await expect(limits).toHaveText('5h 47% · week 82%');
+  await limits.click();
+
+  const details = page.getByRole('dialog', { name: 'Usage limits' });
+  await expect(details).toContainText('Week, Fable');
+  await expect(details).toContainText('5% used');
+
+  // On a phone the button is near the left edge, and the list still fits on the screen.
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 780 });
+  await limits.click();
+  await expect(details).toBeInViewport({ ratio: 1 });
 });

@@ -379,6 +379,16 @@
     "forkFromHere": "Buradan çatalla",
     "answeredBy": "{{model}} tarafından yanıtlandı"
   },
+  "planLimits": {
+    "title": "Kullanım sınırları",
+    "fiveHourShort": "5 sa",
+    "sevenDayShort": "hafta",
+    "fiveHour": "5 saatlik oturum",
+    "sevenDay": "Hafta, tüm modeller",
+    "model": "Hafta, {{model}}",
+    "used": "%{{percent}} kullanıldı",
+    "resets": "Sıfırlanma: {{time}}"
+  },
   "quote": {
     "reply": "Yanıtta alıntıla",
     "replyInNewSession": "Yeni oturumda alıntıla",

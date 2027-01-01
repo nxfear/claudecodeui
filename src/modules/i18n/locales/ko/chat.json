@@ -305,6 +305,16 @@
     "forkFromHere": "여기서 분기",
     "answeredBy": "{{model}}이(가) 응답함"
   },
+  "planLimits": {
+    "title": "사용 한도",
+    "fiveHourShort": "5시간",
+    "sevenDayShort": "주간",
+    "fiveHour": "5시간 세션",
+    "sevenDay": "주간, 모든 모델",
+    "model": "주간, {{model}}",
+    "used": "{{percent}}% 사용",
+    "resets": "초기화: {{time}}"
+  },
   "quote": {
     "reply": "답장에 인용",
     "replyInNewSession": "새 세션에서 인용",
