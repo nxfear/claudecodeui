@@ -59,7 +59,7 @@ function WorkspaceMain({
   onRenameSession,
 }: WorkspaceMainProps) {
   const { tasksEnabled, isTaskMasterInstalled } = useTasksSettings();
-  const browserUseEnabled = useBrowserUseEnabled();
+  const { browserUseEnabled, isCoBrowse: shouldLabelBrowserTabAsCobrowse } = useBrowserUseEnabled();
 
   useTaskMasterProjectSync(selectedProject);
   const [agent, setAgent] = useState<'native' | 'agy' | 'login'>('native');
@@ -142,6 +142,7 @@ function WorkspaceMain({
         selectedSession={selectedSession}
         shouldShowTasksTab={shouldShowTasksTab}
         shouldShowBrowserTab={shouldShowBrowserTab}
+        shouldLabelBrowserTabAsCobrowse={shouldLabelBrowserTabAsCobrowse}
         isMobile={isMobile}
         onMenuClick={onMenuClick}
         onRenameSession={onRenameSession}

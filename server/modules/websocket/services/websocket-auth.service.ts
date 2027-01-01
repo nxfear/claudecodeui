@@ -3,6 +3,11 @@ import type { VerifyClientCallbackSync } from 'ws';
 
 import type { AuthenticatedWebSocketRequest } from '@/shared/types.js';
 
+/** Used by the websocket gateway for the Co-browse viewer, whose cookie stands in for the token checked below. */
+export function isLocalUpgrade(request: Pick<AuthenticatedWebSocketRequest, 'headers'>): boolean {
+  return localRequest(request.headers);
+}
+
 type WebSocketAuthDependencies = {
   isPlatform: boolean;
   authenticateWebSocket: (token: string | null) => {

@@ -2,8 +2,9 @@ import type { Server as HttpServer } from 'node:http';
 
 import { WebSocket, WebSocketServer, type VerifyClientCallbackSync } from 'ws';
 
+import { readViewerSocketSessionId } from '@/modules/browser-use/index.js';
 import { handleChatConnection } from '@/modules/websocket/services/chat-websocket.service.js';
-import { verifyWebSocketClient } from '@/modules/websocket/services/websocket-auth.service.js';
+import { isLocalUpgrade, verifyWebSocketClient } from '@/modules/websocket/services/websocket-auth.service.js';
 import { handlePluginWsProxy } from '@/modules/websocket/services/plugin-websocket-proxy.service.js';
 import { handleShellConnection } from '@/modules/websocket/services/shell-websocket.service.js';
 import { handleDesktopNotificationsConnection } from '@/modules/notifications/index.js';
@@ -14,7 +15,18 @@ type WebSocketServerDependencies = {
   chat: Parameters<typeof handleChatConnection>[2];
   shell: Parameters<typeof handleShellConnection>[1];
   getPluginPort: Parameters<typeof handlePluginWsProxy>[2];
+  browserUseViewer?: (ws: WebSocket, pathname: string) => void;
+  authenticateBrowserUseViewer?: (pathname: string, cookieHeader: string | undefined) => boolean;
 };
+
+/** Null for a request target such as `//`, which an upgrade can carry but which is not a URL. */
+function readPathname(url: string | undefined): string | null {
+  try {
+    return new URL(url ?? '/', 'http://localhost').pathname;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Used by this module's websocket gateway to keep active transports alive and
@@ -88,7 +100,20 @@ export function createWebSocketServer(
     server,
     verifyClient: ((
       info: Parameters<VerifyClientCallbackSync<AuthenticatedWebSocketRequest>>[0]
-    ) => verifyWebSocketClient(info, dependencies.verifyClient)),
+    ) => {
+      // An error thrown here is not caught by anything and would stop the server.
+      const pathname = readPathname(info.req.url);
+      if (pathname === null) {
+        return false;
+      }
+      if (readViewerSocketSessionId(pathname)) {
+        // The viewer cookie replaces the token, not the local Host and Origin
+        // check that verifyWebSocketClient does for every other socket.
+        return isLocalUpgrade(info.req)
+          && Boolean(dependencies.authenticateBrowserUseViewer?.(pathname, info.req.headers.cookie));
+      }
+      return verifyWebSocketClient(info, dependencies.verifyClient);
+    }),
   });
 
   wss.on('connection', (ws, request) => {
@@ -118,6 +143,11 @@ export function createWebSocketServer(
 
     if (pathname.startsWith('/plugin-ws/')) {
       handlePluginWsProxy(ws, pathname, dependencies.getPluginPort);
+      return;
+    }
+
+    if (readViewerSocketSessionId(pathname)) {
+      dependencies.browserUseViewer?.(ws, pathname);
       return;
     }
 
