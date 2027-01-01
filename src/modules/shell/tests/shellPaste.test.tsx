@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '@/modules/i18n';
 import TerminalShortcutsPanel from '@/modules/shell/TerminalShortcutsPanel';
+import { useShellAttachments } from '@/modules/shell/hooks/useShellAttachments';
 import { useShellTerminal } from '@/modules/shell/hooks/useShellTerminal';
 import type { Project } from '@/shared/types';
 
@@ -99,11 +100,29 @@ describe('pasting with the keyboard', () => {
   };
 
   it('sends several lines as one paste, not as lines entered one by one', async () => {
-    setClipboard(async () => PASTED);
+    const readText = vi.fn(async () => PASTED);
+    setClipboard(readText);
     const { terminal, socket } = await openTerminal();
+    const { result } = renderHook(() => useShellAttachments(
+      true, { current: terminal }, { current: socket as unknown as WebSocket },
+    ));
 
+    let key!: KeyboardEvent;
     await act(async () => {
-      pressPaste(terminal);
+      key = pressPaste(terminal);
+    });
+
+    // The key is left to the browser: only its paste event also carries files.
+    expect(key.defaultPrevented).toBe(false);
+    expect(readText).not.toHaveBeenCalled();
+    expect(socket.inputs()).toEqual([]);
+
+    // That paste event, which the Shell takes before xterm does.
+    render(<div data-testid="shell" {...result.current.handlers} />);
+    const shell = screen.getByTestId('shell');
+    shell.appendChild(terminal.element!);
+    fireEvent.paste(terminal.textarea!, {
+      clipboardData: { files: [], items: [], types: ['text/plain'], getData: () => PASTED },
     });
 
     expect(socket.inputs()).toEqual([AS_ONE_PASTE]);

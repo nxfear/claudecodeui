@@ -27,6 +27,8 @@ let fetchMock: Mock<(url: string) => Promise<Response>>;
 
 const requestedUrls = () => fetchMock.mock.calls.map(([url]) => url);
 
+const filesIn = (body: unknown) => [...(body as FormData).values()].filter((value) => value instanceof File).length;
+
 /** Records what the hook sends instead of uploading; every upload succeeds. */
 class RecordingXMLHttpRequest {
   static sent: Array<{ url: string; body: unknown }> = [];
@@ -52,7 +54,8 @@ class RecordingXMLHttpRequest {
   send(body: unknown) {
     RecordingXMLHttpRequest.sent.push({ url: this.url, body });
     this.status = 200;
-    this.responseText = JSON.stringify({ success: true, uploadedCount: 1, requestedFileCount: 1 });
+    const count = filesIn(body);
+    this.responseText = JSON.stringify({ success: true, uploadedCount: count, requestedFileCount: count });
     queueMicrotask(() => this.onload?.());
   }
 }
@@ -192,6 +195,7 @@ test('a malformed field from the server falls back to its default', async () => 
     Array.from({ length: 21 }, (_, index) => fileOfSize(`file-${index}.bin`, 1)),
   ));
 
-  assert.equal(RecordingXMLHttpRequest.sent.length, 0);
-  assert.deepEqual(showToast.mock.calls, [['You can upload up to 20 files at once.', 'error']]);
+  // The count limit splits a selection into requests; it does not refuse it.
+  assert.deepEqual(RecordingXMLHttpRequest.sent.map(({ body }) => filesIn(body)), [20, 1]);
+  assert.deepEqual(showToast.mock.calls, [['Uploaded 21 files successfully', 'success']]);
 });
