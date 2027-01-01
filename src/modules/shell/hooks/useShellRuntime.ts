@@ -4,7 +4,7 @@ import type { FitAddon } from '@xterm/addon-fit';
 import type { Terminal } from '@xterm/xterm';
 
 import { useTheme } from '@/shared/context/ThemeContext';
-import type { Project, ProjectSession } from '@/shared/types';
+import type { Project, ProjectSession, TerminalQuoteAction } from '@/shared/types';
 import { useShellConnection } from '@/modules/shell/hooks/useShellConnection';
 import { useShellTerminal } from '@/modules/shell/hooks/useShellTerminal';
 
@@ -20,6 +20,7 @@ type UseShellRuntimeOptions = {
   onProcessComplete?: ((exitCode: number) => void) | null;
   onLaunchMode?: (enabled: boolean) => void;
   onOutputRef?: MutableRefObject<(() => void) | null>;
+  touchQuoteRef?: MutableRefObject<TerminalQuoteAction | null>;
 };
 
 type UseShellRuntimeResult = {
@@ -48,6 +49,7 @@ export function useShellRuntime({
   onProcessComplete,
   onLaunchMode,
   onOutputRef,
+  touchQuoteRef,
 }: UseShellRuntimeOptions): UseShellRuntimeResult {
   const { isDarkMode } = useTheme();
   const terminalContainerRef = useRef<HTMLDivElement>(null);
@@ -100,6 +102,7 @@ export function useShellRuntime({
     minimal,
     isRestarting,
     closeSocket,
+    touchQuoteRef,
   });
 
   const {

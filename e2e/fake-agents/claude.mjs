@@ -34,6 +34,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { Transform } from 'node:stream';
 
 import { findConversation, unscriptedReply } from './conversations.mjs';
 
@@ -481,9 +482,34 @@ function stopTurn() {
  * `claude --resume <id>` for the session that is open, and plain `claude` when
  * there is none. The real CLI paints a full-screen interface; this one prints
  * plain lines, which is enough to see that the terminal shows what Claude
- * prints and passes on what is typed.
+ * prints and passes on what is typed. Like the real one it takes the mouse, and
+ * copies what was selected when the button is released: here always its last line.
  */
 function talkInTheTerminal() {
+  let lastLine = `Fake Claude Code ${CLI_VERSION}`;
+  const isTerminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  let input = process.stdin;
+  if (isTerminal) {
+    // Bracketed paste, then mouse tracking with SGR coordinates.
+    process.stdout.write('\x1b[?2004h\x1b[?1002h\x1b[?1006h');
+    process.stdin.setRawMode(true);
+    let isDragged = false;
+    input = process.stdin.pipe(new Transform({
+      transform(chunk, _encoding, done) {
+        const text = chunk.toString();
+        // Moved with the button held, then released. A plain click selects nothing.
+        isDragged ||= /\x1b\[<32;/.test(text);
+        if (isDragged && /\x1b\[<0;\d+;\d+m/.test(text)) {
+          isDragged = false;
+          process.stdout.write(`\x1b]52;c;${Buffer.from(lastLine).toString('base64')}\x07`);
+        }
+        done(null, text
+          .replace(/\x1b\[<\d+;\d+;\d+[Mm]/g, '')
+          // A paste goes into the prompt as a whole; its line breaks are not Enter.
+          .replace(/\x1b\[200~([\s\S]*?)\x1b\[201~/g, (_paste, pasted) => pasted.replace(/[\r\n]+/g, ' ')));
+      },
+    }));
+  }
   process.stdout.write(`Fake Claude Code ${CLI_VERSION}\n`);
   if (typeof launch.get('resume') === 'string') {
     const firstPrompt = firstPromptIn(session.transcriptFile);
@@ -497,12 +523,15 @@ function talkInTheTerminal() {
     process.stdout.write(`New conversation in ${path.basename(process.cwd())}.\n`);
   }
 
-  const terminal = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '> ' });
+  const terminal = readline.createInterface({
+    input, output: process.stdout, prompt: '> ', terminal: isTerminal,
+  });
   terminal.on('line', (typed) => {
     const prompt = typed.trim();
     logForTests({ typed: prompt });
     if (prompt) {
-      process.stdout.write(`${answerInTheTerminal(prompt)}\n`);
+      lastLine = answerInTheTerminal(prompt);
+      process.stdout.write(`${lastLine}\n`);
     }
     terminal.prompt();
   });

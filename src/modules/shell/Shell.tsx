@@ -3,8 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import '@xterm/xterm/css/xterm.css';
-import type { Project, ProjectSession } from '@/shared/types';
+import type { Project, ProjectSession, TerminalQuoteAction } from '@/shared/types';
+import { useShellQuote } from '@/modules/shell/hooks/useShellQuote';
 import { useShellRuntime } from '@/modules/shell/hooks/useShellRuntime';
+import { AGY_RUN } from '@/modules/shell/utils/agy';
 import { sendSocketMessage } from '@/modules/shell/utils/socket';
 import { readSelectedProvider } from '@/shared/selectedProvider';
 import { getSessionTitle } from '@/shared/utils';
@@ -66,6 +68,7 @@ function SessionShell({
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restartAfterInitRef = useRef(false);
   const onOutputRef = useRef<(() => void) | null>(null);
+  const touchQuoteRef = useRef<TerminalQuoteAction | null>(null);
 
   const {
     terminalContainerRef,
@@ -89,11 +92,22 @@ function SessionShell({
     isRestarting,
     onProcessComplete,
     onOutputRef,
+    touchQuoteRef,
   });
 
   const attachments = useShellAttachments(
     Boolean(selectedProject && isConnected && isActive && !minimal && !isRestarting), terminalRef, wsRef,
   );
+
+  // Antigravity is an agent too, although it is started as a plain command.
+  const isAgentTerminal = !isPlainShell || initialCommand === AGY_RUN;
+  const quoteButton = useShellQuote({
+    enabled: isAgentTerminal && isConnected && isActive && !minimal && !isRestarting,
+    isInitialized,
+    terminalContainerRef,
+    terminalRef,
+    touchQuoteRef,
+  });
 
   // Check xterm.js buffer for CLI prompt patterns (❯ N. label)
   const checkBufferForPrompt = useCallback(() => {
@@ -343,6 +357,7 @@ function SessionShell({
 
       <div className="relative flex-1 overflow-hidden p-2" {...attachments.handlers}>
         {attachments.notice}
+        {quoteButton}
         <div
           ref={terminalContainerRef}
           className="h-full w-full focus:outline-none"

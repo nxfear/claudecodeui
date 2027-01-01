@@ -1,5 +1,5 @@
 import { conversations } from '../fake-agents/conversations.mjs';
-import { addProject, createProjectFolder, openView, sendPrompt, stopButton } from '../support/app.js';
+import { addProject, createProjectFolder, openNewProject, openView, sendPrompt, stopButton, typedInTheShell } from '../support/app.js';
 import { expect, test } from '../support/journey.js';
 
 // The terminal normally draws its text with WebGL, as pixels a test cannot
@@ -33,4 +33,32 @@ test('the Shell tab opens Claude in a terminal on the open session, and a prompt
 
   await expect(page.getByText(next.prompt, { exact: true })).toBeVisible();
   await expect(page.getByText(next.reply)).toBeVisible();
+});
+
+test('text selected in the Shell can be quoted into the prompt, and is not sent until Enter', async ({ page }) => {
+  const { prompt, reply } = conversations.greeting;
+  await openNewProject(page, createProjectFolder('terminal-quote'));
+  await openView(page, 'Shell');
+  const terminal = page.locator('.xterm');
+  await expect(terminal).toContainText('New conversation in terminal-quote.');
+  await terminal.click();
+  await page.keyboard.type(prompt);
+  await page.keyboard.press('Enter');
+  const replyOnScreen = terminal.getByText(reply);
+  await expect(replyOnScreen).toBeVisible();
+
+  const box = (await replyOnScreen.boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Quote in reply' }).click();
+
+  await expect(terminal).toContainText(`> > ${reply}`);
+  // The terminal has the focus again, so the answer goes right after the quote.
+  await page.keyboard.type('why?');
+  await expect(terminal).toContainText(`> > ${reply} why?`);
+  expect(typedInTheShell()).not.toContain(`> ${reply} why?`);
+  await page.keyboard.press('Enter');
+  await expect.poll(typedInTheShell).toContain(`> ${reply} why?`);
 });

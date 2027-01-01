@@ -8,7 +8,7 @@ import { Terminal } from '@xterm/xterm';
 import type { ITerminalOptions } from '@xterm/xterm';
 
 import { useTheme } from '@/shared/context/ThemeContext';
-import type { MobileTerminalSelectionManager, Project } from '@/shared/types';
+import type { MobileTerminalSelectionManager, Project, TerminalQuoteAction } from '@/shared/types';
 import { copyTextToClipboard } from '@/shared/utils';
 import { TERMINAL_INIT_DELAY_MS } from '@/shared/constants';
 import { installMobileTerminalSelection } from '@/modules/shell/utils/mobileTerminalSelection';
@@ -166,6 +166,7 @@ type UseShellTerminalOptions = {
   minimal: boolean;
   isRestarting: boolean;
   closeSocket: () => void;
+  touchQuoteRef?: MutableRefObject<TerminalQuoteAction | null>;
 };
 
 type UseShellTerminalResult = {
@@ -183,6 +184,7 @@ export function useShellTerminal({
   minimal,
   isRestarting,
   closeSocket,
+  touchQuoteRef,
 }: UseShellTerminalOptions): UseShellTerminalResult {
   const { isDarkMode } = useTheme();
   const [isInitialized, setIsInitialized] = useState(false);
@@ -257,6 +259,7 @@ export function useShellTerminal({
       nextTerminal,
       terminalContainer,
       {
+        getQuoteAction: () => touchQuoteRef?.current ?? null,
         onFontSizeChange: (fontSize) => {
           nextTerminal.options.fontSize = fontSize;
 
@@ -400,6 +403,7 @@ export function useShellTerminal({
     selectedProjectKey,
     terminalContainerRef,
     terminalRef,
+    touchQuoteRef,
     wsRef,
   ]);
 

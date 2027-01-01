@@ -1,7 +1,7 @@
 import type { IDisposable, Terminal } from '@xterm/xterm';
 
 import { copyTextToClipboard } from '@/shared/utils';
-import type { MobileTerminalSelectionManager } from '@/shared/types';
+import type { MobileTerminalSelectionManager, TerminalQuoteAction } from '@/shared/types';
 
 type TerminalCoords = {
   col: number;
@@ -62,6 +62,8 @@ export type MobileTerminalSelectionOptions = {
   minFontSize?: number;
   maxFontSize?: number;
   onFontSizeChange?: (fontSize: number) => void;
+  /** Read each time the menu opens: whether a quote can be taken changes while the terminal lives. */
+  getQuoteAction?: () => TerminalQuoteAction | null;
 };
 
 function isTouchSelectionEnvironment(): boolean {
@@ -91,6 +93,8 @@ class ShellMobileSelectionCore implements MobileTerminalSelectionManager {
   private readonly startHandle: HTMLDivElement;
   private readonly endHandle: HTMLDivElement;
   private readonly contextMenu: HTMLDivElement;
+  private readonly quoteButton: HTMLButtonElement;
+  private readonly getQuoteAction: () => TerminalQuoteAction | null;
   private readonly disposables: IDisposable[] = [];
   private readonly originalPosition: string;
 
@@ -149,7 +153,10 @@ class ShellMobileSelectionCore implements MobileTerminalSelectionManager {
     this.overlay = this.createSelectionOverlay();
     this.startHandle = this.createHandle('start');
     this.endHandle = this.createHandle('end');
+    this.getQuoteAction = options.getQuoteAction ?? (() => null);
     this.contextMenu = this.createContextMenu();
+    this.quoteButton = this.createContextMenuButton({ label: '', action: () => this.quoteSelection() });
+    this.contextMenu.prepend(this.quoteButton);
     this.overlay.append(this.startHandle, this.endHandle, this.contextMenu);
     this.terminalContent.appendChild(this.overlay);
 
@@ -596,6 +603,10 @@ class ShellMobileSelectionCore implements MobileTerminalSelectionManager {
   }
 
   private showContextMenu(): void {
+    const quoteAction = this.getQuoteAction();
+    const canQuote = quoteAction?.isAvailable() === true;
+    this.quoteButton.textContent = quoteAction?.label ?? '';
+    this.quoteButton.style.display = canQuote ? '' : 'none';
     this.contextMenu.style.display = 'flex';
     this.isContextMenuVisible = true;
     this.positionContextMenu();
@@ -665,6 +676,14 @@ class ShellMobileSelectionCore implements MobileTerminalSelectionManager {
       void copyTextToClipboard(selectionText);
     }
     this.clearSelection();
+  }
+
+  private quoteSelection(): void {
+    const selectionText = this.terminal.getSelection();
+    this.clearSelection();
+    if (selectionText) {
+      this.getQuoteAction()?.run(selectionText);
+    }
   }
 
   private selectAllText(): void {

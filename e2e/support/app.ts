@@ -52,6 +52,12 @@ export function createProjectFolder(name: string): string {
  * with the given agent, which is Claude unless the journey is about another one.
  */
 export async function addProject(page: Page, directory: string, agent: Agent = 'claude') {
+  await openNewProject(page, directory);
+  await chooseAgent(page, agent);
+}
+
+/** Adds a folder as a project through the sidebar and opens it, on whichever view the app starts with. */
+export async function openNewProject(page: Page, directory: string) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Create new project' }).click();
   await page.getByPlaceholder('/path/to/project/workspace').fill(directory);
@@ -74,7 +80,6 @@ export async function addProject(page: Page, directory: string, agent: Agent = '
     await expect(nameInHeader).toBeVisible({ timeout: 2_000 });
     await expect(newSession).toBeVisible({ timeout: 2_000 });
   }).toPass();
-  await chooseAgent(page, agent);
 }
 
 /**
@@ -138,6 +143,11 @@ export function turnsStopped(agent: Agent): number {
  */
 export function agentLaunches(agent: Agent): string[][] {
   return readFakeLog(agent).flatMap((entry) => (Array.isArray(entry.launch) ? [entry.launch as string[]] : []));
+}
+
+/** The lines entered at the prompt of the Shell's Claude so far in this run, by its fake's own account. */
+export function typedInTheShell(): string[] {
+  return readFakeLog('claude').flatMap((entry) => (typeof entry.typed === 'string' ? [entry.typed] : []));
 }
 
 /** What an agent's fake has written to its log so far in this run. */

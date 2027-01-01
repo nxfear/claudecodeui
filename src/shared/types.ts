@@ -1682,6 +1682,13 @@ export type MobileTerminalSelectionManager = {
   updateHandles: () => void;
 };
 
+/** Quotes text selected in the terminal into the agent's prompt. The Shell provides it to the touch selection menu, which shows it only while `isAvailable` says the prompt can take a quote. */
+export type TerminalQuoteAction = {
+  label: string;
+  isAvailable: () => boolean;
+  run: (selectedText: string) => void;
+};
+
 // ---------------------------
 
 //----------------- SIDEBAR ------------
