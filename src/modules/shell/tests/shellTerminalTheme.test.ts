@@ -49,6 +49,10 @@ vi.mock('@xterm/xterm', () => ({
     loadAddon() {}
     open() {}
     attachCustomKeyEventHandler() {}
+    parser = { registerOscHandler: () => ({ dispose() {} }) };
+    onSelectionChange() {
+      return { dispose() {} };
+    }
     onData() {
       return { dispose() {} };
     }

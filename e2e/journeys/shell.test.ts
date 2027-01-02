@@ -89,3 +89,44 @@ test('text selected in the Shell can be quoted into the prompt, and is not sent 
   await page.keyboard.press('Enter');
   await expect.poll(typedInTheShell).toContain(`> ${reply} why?`);
 });
+
+test('Cmd+C copies what Claude selected in the Shell when the browser refused to copy it on release', async ({ page }) => {
+  // Like a browser that lets a page write to the clipboard only while a key is pressed.
+  await page.addInitScript(() => {
+    let isKeyPressed = false;
+    window.addEventListener('keydown', () => {
+      isKeyPressed = true;
+      setTimeout(() => { isKeyPressed = false; }, 0);
+    }, true);
+    document.execCommand = () => false;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.documentElement.dataset[isKeyPressed ? 'copied' : 'refused'] = text;
+          if (!isKeyPressed) throw new DOMException('No user gesture', 'NotAllowedError');
+        },
+      },
+    });
+  });
+  const { prompt, reply } = conversations.greeting;
+  await openNewProject(page, createProjectFolder('terminal-copy'));
+  await openView(page, 'Shell');
+  const terminal = page.locator('.xterm');
+  await expect(terminal).toContainText('New conversation in terminal-copy.');
+  await terminal.click();
+  await page.keyboard.type(prompt);
+  await page.keyboard.press('Enter');
+  const replyOnScreen = terminal.getByText(reply);
+  await expect(replyOnScreen).toBeVisible();
+
+  const box = (await replyOnScreen.boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('html')).toHaveAttribute('data-refused', reply);
+
+  await page.keyboard.press('Meta+c');
+
+  await expect(page.locator('html')).toHaveAttribute('data-copied', reply);
+});

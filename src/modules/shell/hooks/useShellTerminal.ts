@@ -13,9 +13,12 @@ import { copyTextToClipboard } from '@/shared/utils';
 import { TERMINAL_INIT_DELAY_MS } from '@/shared/constants';
 import { installMobileTerminalSelection } from '@/modules/shell/utils/mobileTerminalSelection';
 import { sendSocketMessage } from '@/modules/shell/utils/socket';
+import { readClipboardWrite } from '@/modules/shell/utils/terminalQuote';
 import { ensureXtermFocusStyles } from '@/modules/shell/utils/terminalStyles';
 
 const TERMINAL_RESIZE_DELAY_MS = 50;
+
+const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'CapsLock', 'Control', 'Meta', 'Shift']);
 
 const TERMINAL_OPTIONS: ITerminalOptions = {
   cursorBlink: true,
@@ -278,21 +281,26 @@ export function useShellTerminal({
       },
     );
 
-    const copyTerminalSelection = async () => {
-      const selection = nextTerminal.getSelection();
-      if (!selection) {
-        return false;
-      }
-
-      return copyTextToClipboard(selection);
-    };
+    // What the user selected last, until they click or type in the terminal.
+    // Cmd+C cannot rely on xterm still having it: while a program tracks the
+    // mouse, the next mouse move counts as input and clears xterm's selection.
+    // And a selection Claude Code draws itself never was xterm's. It is only
+    // seen as the OSC 52 write on release, which a browser may refuse because
+    // no key or button is being pressed by the time it arrives.
+    let lastSelection = '';
+    const forgetSelection = () => { lastSelection = ''; };
+    const selectionSubscription = nextTerminal.onSelectionChange(() => {
+      lastSelection = nextTerminal.getSelection() || lastSelection;
+    });
+    const clipboardSubscription = nextTerminal.parser.registerOscHandler(52, (sequence) => {
+      lastSelection = readClipboardWrite(sequence) || lastSelection;
+      // Not handled: the clipboard addon still has to do the copying.
+      return false;
+    });
+    terminalContainer.addEventListener('mousedown', forgetSelection, true);
 
     const handleTerminalCopy = (event: ClipboardEvent) => {
-      if (!nextTerminal.hasSelection()) {
-        return;
-      }
-
-      const selection = nextTerminal.getSelection();
+      const selection = nextTerminal.getSelection() || lastSelection;
       if (!selection) {
         return;
       }
@@ -313,13 +321,20 @@ export function useShellTerminal({
       if (
         event.type === 'keydown' &&
         (event.ctrlKey || event.metaKey) &&
-        event.key?.toLowerCase() === 'c' &&
-        nextTerminal.hasSelection()
+        event.key?.toLowerCase() === 'c'
       ) {
-        event.preventDefault();
-        event.stopPropagation();
-        void copyTerminalSelection();
-        return false;
+        // Ctrl+C without a selection on screen has to stay an interrupt.
+        const selection = nextTerminal.getSelection() || (event.metaKey ? lastSelection : '');
+        if (selection) {
+          event.preventDefault();
+          event.stopPropagation();
+          void copyTextToClipboard(selection);
+          return false;
+        }
+      }
+
+      if (event.type === 'keydown' && !event.metaKey && !MODIFIER_KEYS.has(event.key)) {
+        forgetSelection();
       }
 
       if (
@@ -384,6 +399,9 @@ export function useShellTerminal({
 
     return () => {
       terminalContainer.removeEventListener('copy', handleTerminalCopy);
+      terminalContainer.removeEventListener('mousedown', forgetSelection, true);
+      selectionSubscription.dispose();
+      clipboardSubscription.dispose();
       resizeObserver.disconnect();
       if (resizeTimeoutRef.current !== null) {
         window.clearTimeout(resizeTimeoutRef.current);
